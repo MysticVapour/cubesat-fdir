@@ -35,3 +35,28 @@ module Sim {
   @ Write a command frame to a device (sent to the device at end of tick)
   port DevWrite(dev: U8, frame: DevFrame)
 }
+
+module Sim {
+  @ Spacecraft operating mode
+  enum Mode : U8 {
+    BOOT = 0
+    DETUMBLE = 1
+    SAFE = 2
+    NOMINAL = 3
+    DOWNLINK = 4
+  }
+
+  @ Mode broadcast from the mode manager
+  port ModeSet(mode: Mode)
+
+  @ Load requests from the mode manager to the EPS
+  port LoadRequest(payload: bool, tx: bool, starTracker: bool)
+
+  @ ADCS state summary for the mode manager (sync pull)
+  port AdcsStatus(ref rateNormDeg: F32, ref sunlit: bool, ref attValid: bool) -> bool
+}
+
+module Sim {
+  array F32x3 = [3] F32
+  array F32x4 = [4] F32
+}

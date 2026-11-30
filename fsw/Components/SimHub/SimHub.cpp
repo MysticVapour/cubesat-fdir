@@ -19,6 +19,7 @@ enum SpecialDev : U8 {
     DEV_RADIO_TX = 35,
     DEV_WDOG = 36,
     DEV_SCHED = 0xF0,
+    DEV_EGSE = 0xF1,
 };
 constexpr U32 MAX_ROUNDS = 100000;
 constexpr U16 DEV_MAX = 64;  // == Sim.DEV_FRAME_MAX (Ports.fpp)
@@ -245,6 +246,7 @@ bool SimHub::handleTick(const U8* b, FwSizeType len) {
     this->tlmWrite_RadioBytesRx(m_bytesRx);
     this->tlmWrite_RadioFreeSlots(m_radioFree);
     this->tlmWrite_WdogStrokes(m_wdogStrokes);
+    this->tlmWrite_ClockAdjUs(m_clockAdjNs / 1000);
     // telemetry writes above may enqueue nothing (TlmChan stores synchronously); drain anyway
     Os::Coop::Scheduler::Stats st2 = Os::Coop::Scheduler::instance().runUntilIdle(MAX_ROUNDS);
 
@@ -274,6 +276,13 @@ bool SimHub::handleTick(const U8* b, FwSizeType len) {
         n++;
     }
     m_txFrames.clear();
+    for (const std::vector<U8>& p : m_egse) {
+        m.push_back(DEV_EGSE);
+        put<U16>(m, static_cast<U16>(p.size()));
+        m.insert(m.end(), p.begin(), p.end());
+        n++;
+    }
+    m_egse.clear();
     m.push_back(DEV_WDOG);
     put<U16>(m, 4);
     put<U32>(m, m_wdogStrokes);
@@ -331,12 +340,22 @@ void SimHub::devWrite_handler(FwIndexType, U8 dev, const Sim::DevFrame& frame) {
 }
 
 void SimHub::timeGetPort_handler(FwIndexType, Fw::Time& time) {
-    time.set(TimeBase::TB_SC_TIME, 0, static_cast<U32>(m_obcNs / 1000000000ULL),
-             static_cast<U32>((m_obcNs % 1000000000ULL) / 1000ULL));
+    const U64 ns = static_cast<U64>(static_cast<I64>(m_obcNs) + m_clockAdjNs);
+    time.set(TimeBase::TB_SC_TIME, 0, static_cast<U32>(ns / 1000000000ULL),
+             static_cast<U32>((ns % 1000000000ULL) / 1000ULL));
+}
+
+void SimHub::CLOCK_ADJUST_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, I64 deltaUs) {
+    m_clockAdjNs += deltaUs * 1000;
+    this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 
 void SimHub::wdogStroke_handler(FwIndexType, U32) {
     m_wdogStrokes++;
+}
+
+void SimHub::egseIn_handler(FwIndexType, Fw::ComBuffer& data, U32) {
+    m_egse.emplace_back(data.getBuffAddr(), data.getBuffAddr() + data.getSize());
 }
 
 }  // namespace Components

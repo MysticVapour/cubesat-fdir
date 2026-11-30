@@ -1,0 +1,4 @@
+; Baseline safe-mode response (stored command sequence, cf. cFS RTS).
+; Started by LimitMonitor on a persistent red-limit violation.
+R00:00:00 Flight.modeMgr.SET_MODE SAFE
+R00:00:00 Flight.eps.HEATER_MODE 0

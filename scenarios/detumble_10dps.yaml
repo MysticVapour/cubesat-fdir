@@ -1,0 +1,10 @@
+name: detumble_10dps
+description: >
+  Post-deployment detumble from a 10 deg/s tumble about a random axis (gate c).
+  FSW boots, enters DETUMBLE (B-dot on magnetorquers), then SAFE once rates
+  stay below 0.5 deg/s for 60 s.
+seed: 11
+epoch_utc: "2026-11-29T00:00:00Z"
+duration_s: 28800
+orbit: {kind: sso, altitude_km: 550, ltan_h: 10.5}
+initial: {random_rate_deg_s: 10.0, soc: 0.8, temperature_c: 15.0}

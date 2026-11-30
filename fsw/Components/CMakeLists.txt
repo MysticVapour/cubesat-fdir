@@ -1,2 +1,8 @@
 add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Ports")
 add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/SimHub")
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Adcs")
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/ModeManager")
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Eps")
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/LimitMonitor")
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Recorder")
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/UplinkGate")

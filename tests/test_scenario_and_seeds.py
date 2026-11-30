@@ -39,3 +39,24 @@ def test_seed_streams_independent_of_creation_order():
 def test_seed_streams_differ_by_name_and_seed():
     assert SeedTree(7).u32("gyro") != SeedTree(7).u32("star_tracker")
     assert SeedTree(7).u32("gyro") != SeedTree(8).u32("gyro")
+
+
+def test_no_numbers_parsed_as_strings_in_configs():
+    """PyYAML (YAML 1.1) reads e.g. 2.25e9 as a string; catch that class of bug."""
+    import re
+    from fdirsim.scenario.schema import load_yaml
+    num = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
+    bad = []
+
+    def walk(x, path):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                walk(v, f"{path}.{k}")
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                walk(v, f"{path}[{i}]")
+        elif isinstance(x, str) and num.match(x):
+            bad.append((path, x))
+    for f in ("configs/spacecraft/6u_baseline.yaml", "configs/ground/leo_network.yaml"):
+        walk(load_yaml(f), f)
+    assert not bad, bad

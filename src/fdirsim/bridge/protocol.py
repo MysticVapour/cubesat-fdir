@@ -48,6 +48,7 @@ class Dev(IntEnum):
     RADIO_TX = 35
     WDOG = 36
     SCHED = 0xF0
+    EGSE = 0xF1      # test-harness telemetry tap (analysis only)
 
 
 INPUT_DEVS = {d for d in Dev if d < 32}

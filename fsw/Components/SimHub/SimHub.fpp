@@ -19,6 +19,10 @@ module Components {
     sync input port devRead: Sim.DevRead
     sync input port devWrite: Sim.DevWrite
 
+    @ Test-harness tap (EGSE umbilical): copies of every telemetry/event packet,
+    @ logged by the simulator for analysis only (never seen by the ground model)
+    sync input port egseIn: Fw.Com
+
     @ Watchdog stroke (forwarded to the hardware watchdog on the sim side)
     sync input port wdogStroke: Svc.WatchDog
 
@@ -27,6 +31,13 @@ module Components {
     output port deallocate: Fw.BufferSend
 
     time get port timeCaller
+    command recv port cmdIn
+    command reg port cmdRegOut
+    command resp port cmdResponseOut
+
+    @ Ground time correlation: add deltaUs to the on-board clock (software correction)
+    sync command CLOCK_ADJUST(deltaUs: I64)
+
     telemetry port tlmOut
     event port logOut
     text event port logTextOut
@@ -36,6 +47,7 @@ module Components {
     telemetry RadioBytesRx: U32
     telemetry RadioFreeSlots: U32
     telemetry WdogStrokes: U32
+    telemetry ClockAdjUs: I64
 
     event SimLinkUp(tick: U64) severity activity high format "Simulation link up at tick {}"
     event UplinkAllocFailed(nbytes: U32) severity warning high format "Could not allocate {} B for uplink data"

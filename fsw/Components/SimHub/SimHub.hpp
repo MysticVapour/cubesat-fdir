@@ -34,6 +34,8 @@ class SimHub final : public SimHubComponentBase {
     void devWrite_handler(FwIndexType portNum, U8 dev, const Sim::DevFrame& frame) override;
     void timeGetPort_handler(FwIndexType portNum, Fw::Time& time) override;
     void wdogStroke_handler(FwIndexType portNum, U32 code) override;
+    void CLOCK_ADJUST_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, I64 deltaUs) override;
+    void egseIn_handler(FwIndexType portNum, Fw::ComBuffer& data, U32 context) override;
 
     // ---- lockstep
     bool handleTick(const U8* body, FwSizeType len);
@@ -52,12 +54,14 @@ class SimHub final : public SimHubComponentBase {
     bool m_outValid[256];
     // radio modem
     std::vector<std::vector<U8>> m_txFrames;
+    std::vector<std::vector<U8>> m_egse;
     U32 m_radioFree;
     U32 m_txThisTick;
     bool m_statusPending;
     U32 m_framesTx;
     U32 m_bytesRx;
     U32 m_wdogStrokes;
+    I64 m_clockAdjNs = 0;
 };
 
 }  // namespace Components

@@ -18,6 +18,14 @@ module Flight {
     instance rateGroupDriver
     instance cmdSeq
     instance simHub
+    instance adcs
+    instance modeMgr
+    instance eps
+    instance limitMon
+    instance tlmSplit
+    instance evtSplit
+    instance recorder
+    instance uplinkGate
 
     command connections instance CdhCore.cmdDisp
     event connections instance CdhCore.events
@@ -28,8 +36,14 @@ module Flight {
     time connections instance simHub
 
     connections ComCcsds_CdhCore {
-      CdhCore.events.PktSend -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.EVENTS]
-      CdhCore.tlmSend.PktSend -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.TELEMETRY]
+      CdhCore.events.PktSend -> evtSplit.comIn
+      evtSplit.comOut[0] -> recorder.evtIn
+      recorder.evtOut -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.EVENTS]
+      evtSplit.comOut[1] -> simHub.egseIn
+      CdhCore.tlmSend.PktSend -> tlmSplit.comIn
+      tlmSplit.comOut[0] -> recorder.tlmIn
+      recorder.tlmOut -> ComCcsds.comQueue.comPacketQueueIn[ComCcsds.Ports_ComPacketQueue.TELEMETRY]
+      tlmSplit.comOut[1] -> simHub.egseIn
       ComCcsds.fprimeRouter.commandOut -> CdhCore.cmdDisp.seqCmdBuff
       CdhCore.cmdDisp.seqCmdStatus -> ComCcsds.fprimeRouter.cmdResponseIn
     }
@@ -46,8 +60,10 @@ module Flight {
       ComCcsds.framer.dataOut -> simHub.dataIn
       simHub.dataReturnOut -> ComCcsds.framer.dataReturnIn
       simHub.comStatusOut -> ComCcsds.framer.comStatusIn
-      simHub.dataOut -> ComCcsds.frameAccumulator.dataIn
-      ComCcsds.frameAccumulator.dataReturnOut -> simHub.dataReturnIn
+      simHub.dataOut -> uplinkGate.dataIn
+      uplinkGate.dataOut -> ComCcsds.frameAccumulator.dataIn
+      ComCcsds.frameAccumulator.dataReturnOut -> uplinkGate.dataReturnIn
+      uplinkGate.dataReturnOut -> simHub.dataReturnIn
       simHub.allocate -> ComCcsds.commsBufferManager.bufferGetCallee
       simHub.deallocate -> ComCcsds.commsBufferManager.bufferSendIn
     }
@@ -56,6 +72,8 @@ module Flight {
       simHub.cycleOut -> rateGroupDriver.CycleIn
 
       rateGroupDriver.CycleOut[Ports_RateGroups.rg10Hz] -> rg10Hz.CycleIn
+      rg10Hz.RateGroupMemberOut[0] -> adcs.run
+      rg10Hz.RateGroupMemberOut[1] -> recorder.run
 
       rateGroupDriver.CycleOut[Ports_RateGroups.rg1Hz] -> rg1Hz.CycleIn
       rg1Hz.RateGroupMemberOut[0] -> CdhCore.cmdDisp.run
@@ -63,12 +81,30 @@ module Flight {
       rg1Hz.RateGroupMemberOut[2] -> FileHandling.fileDownlink.Run
       rg1Hz.RateGroupMemberOut[3] -> ComCcsds.comQueue.run
       rg1Hz.RateGroupMemberOut[4] -> ComCcsds.aggregator.timeout
-      rg1Hz.RateGroupMemberOut[5] -> CdhCore.tlmSend.Run
+      rg1Hz.RateGroupMemberOut[5] -> modeMgr.run
+      rg1Hz.RateGroupMemberOut[6] -> eps.run
+      rg1Hz.RateGroupMemberOut[7] -> limitMon.run
+      rg1Hz.RateGroupMemberOut[8] -> CdhCore.$health.Run
+      rg1Hz.RateGroupMemberOut[9] -> CdhCore.tlmSend.Run
 
       rateGroupDriver.CycleOut[Ports_RateGroups.rg0_1Hz] -> rg0_1Hz.CycleIn
-      rg0_1Hz.RateGroupMemberOut[0] -> CdhCore.$health.Run
-      rg0_1Hz.RateGroupMemberOut[1] -> ComCcsds.commsBufferManager.schedIn
-      rg0_1Hz.RateGroupMemberOut[2] -> FileHandling.fileManager.schedIn
+      rg0_1Hz.RateGroupMemberOut[0] -> ComCcsds.commsBufferManager.schedIn
+      rg0_1Hz.RateGroupMemberOut[1] -> FileHandling.fileManager.schedIn
+    }
+
+    connections Avionics {
+      adcs.devRead -> simHub.devRead
+      adcs.devWrite -> simHub.devWrite
+      eps.devRead -> simHub.devRead
+      eps.devWrite -> simHub.devWrite
+      modeMgr.devRead -> simHub.devRead
+      recorder.devRead -> simHub.devRead
+      modeMgr.modeOut[0] -> adcs.modeIn
+      modeMgr.modeOut[1] -> limitMon.modeIn
+      modeMgr.loadReq -> eps.loadReq
+      modeMgr.adcsStatus -> adcs.statusGet
+      limitMon.tlmGet -> CdhCore.tlmSend.TlmGet
+      limitMon.seqRun -> cmdSeq.seqRunIn
     }
 
     connections Watchdog {

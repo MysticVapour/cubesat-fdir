@@ -360,6 +360,25 @@ class Gps(Device):
                                       *np.round(v_P * 1000).astype(np.int32)))
 
 
+# ----------------------------------------------------------------------------- payload
+class Payload(Device):
+    """Imager: produces science data volume while powered and the ground below is sunlit."""
+    dev_id = Dev.PAYLOAD
+    rate_hz = 1
+
+    def __init__(self, cfg, rng, fsw_hz):
+        super().__init__(cfg, rng, fsw_hz)
+        self.bps = cfg["payload_rate_bps"]
+        self.dt = self.period / fsw_hz
+        self.total = 0
+
+    def sample(self, tr):
+        imaging = bool(tr.switches.get("payload", False)) and tr.shadow > 0.5 and not self.faults.get("failed", False)
+        b = int(self.bps * self.dt / 8) if imaging else 0
+        self.total += b
+        return self.frame(struct.pack("<BI", int(imaging), b))
+
+
 # ----------------------------------------------------------------------------- actuators
 SWITCH_BITS = {"payload": 0, "tx": 1, "heater_battery": 2, "star_tracker": 3}
 

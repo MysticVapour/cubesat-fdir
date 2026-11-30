@@ -23,6 +23,7 @@ class Done:
     radio_frames: list[bytes] = field(default_factory=list)
     wdog_strokes: int = 0
     sched: dict | None = None
+    egse: list[bytes] = field(default_factory=list)
 
 
 class FswProcess:
@@ -120,6 +121,8 @@ class FswProcess:
                 d.wdog_strokes = struct.unpack("<I", data)[0]
             elif dev == P.Dev.SCHED:
                 d.sched = P.decode_sched(data)
+            elif dev == P.Dev.EGSE:
+                d.egse.append(data)
             else:
                 d.actuators[dev] = data
         return d

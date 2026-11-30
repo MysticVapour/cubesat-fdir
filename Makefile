@@ -14,7 +14,7 @@ shell:
 	docker run --rm -it -v $(CURDIR):/repo -w /repo $(IMAGE) bash
 
 fsw:              ## build the F Prime flight software (inside Docker)
-	$(DOCKER) bash -c "$(FPENV) cd fsw && (test -d build-fprime-automatic-native || fprime-util generate) && fprime-util build -j8"
+	$(DOCKER) scripts/build_fsw.sh
 
 test-host:        ## fast Python tests that need no FSW (runs on the host venv)
 	uv run pytest -m "not fsw and not slow" -q

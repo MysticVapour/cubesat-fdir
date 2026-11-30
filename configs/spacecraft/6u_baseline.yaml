@@ -182,8 +182,8 @@ comms:
   tx_antenna_gain_dbi: 6.0    # [ASSUMED] patch
   tx_antenna_axis_b: [0, 0, 1]   # +z faces nadir in nominal pointing
   tx_antenna_beamwidth_deg: 70.0
-  freq_down_hz: 2.25e9
-  freq_up_hz: 2.06e9
+  freq_down_hz: 2.25e+9
+  freq_up_hz: 2.06e+9
   downlink_rates_bps: [128000, 256000, 512000, 1024000, 2048000]
   uplink_rate_bps: 64000
   required_ebn0_db: 4.5       # [ASSUMED] coded BPSK/QPSK-class

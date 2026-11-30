@@ -20,4 +20,12 @@ module Flight {
   # ---------------------------------------------------------------- passive
   instance rateGroupDriver: Svc.RateGroupDriver base id 0x10011000
   instance simHub: Components.SimHub base id 0x10012000
+  instance adcs: Components.Adcs base id 0x10013000
+  instance modeMgr: Components.ModeManager base id 0x10014000
+  instance eps: Components.Eps base id 0x10015000
+  instance limitMon: Components.LimitMonitor base id 0x10016000
+  instance tlmSplit: Svc.ComSplitter base id 0x10017000
+  instance evtSplit: Svc.ComSplitter base id 0x10018000
+  instance recorder: Components.Recorder base id 0x10019000
+  instance uplinkGate: Components.UplinkGate base id 0x1001A000
 }
