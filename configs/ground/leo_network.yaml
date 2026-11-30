@@ -1,0 +1,24 @@
+# Ground network. Coordinates are approximate public locations of real
+# S-band ground-station sites; antenna figures are [ASSUMED] class values.
+stations:
+  - {name: svalbard,       lat_deg: 78.23,  lon_deg: 15.39,   alt_m: 500.0, gt_db_k: 10.0, mask_deg: 10.0}
+  - {name: fairbanks,      lat_deg: 64.86,  lon_deg: -147.85, alt_m: 200.0, gt_db_k: 10.0, mask_deg: 10.0}
+  - {name: hartebeesthoek, lat_deg: -25.89, lon_deg: 27.69,   alt_m: 1500.0, gt_db_k: 10.0, mask_deg: 10.0}
+  - {name: awarua,         lat_deg: -46.53, lon_deg: 168.38,  alt_m: 10.0,  gt_db_k: 10.0, mask_deg: 10.0}
+ground_eirp_dbw: 40.0           # [ASSUMED] uplink EIRP
+spacecraft_rx_gt_db_k: -25.0    # [ASSUMED] patch + LNA
+misc_losses_db: 2.0             # polarization, pointing, atmosphere at zenith [ASSUMED]
+low_elev_loss_db_per_airmass: 0.3   # [ASSUMED] extra atmospheric loss ~ 1/sin(el)
+scheduling:
+  booking_lead_time_s: 21600    # passes must be requested 6 h ahead [ASSUMED]
+  background_demand: 0.25       # probability a given pass is already taken by another customer [ASSUMED]
+  min_pass_s: 120               # don't book passes shorter than this
+  weather_outage_prob: 0.05     # per pass [ASSUMED]
+  station_outage_prob: 0.02     # per pass [ASSUMED]
+ground_processing_delay_s: 2.0  # frame -> decoded telemetry on operator screen [ASSUMED]
+operator:
+  # time from anomaly visible on ground -> command queued (lognormal) [ASSUMED]
+  staffed_hours_utc: [7, 19]
+  response_median_staffed_s: 1200
+  response_median_unstaffed_s: 14400
+  response_sigma: 0.8

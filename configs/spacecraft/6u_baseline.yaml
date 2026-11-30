@@ -1,0 +1,201 @@
+# 6U-class CubeSat baseline. Every value is tagged with a source class:
+#   [CDS]  CubeSat Design Specification (Cal Poly), 6U envelope/mass limits
+#   [BSK]  Basilisk preset (itself citing a vendor spec sheet)
+#   [ASSUMED] engineering assumption, typical of the class, NOT from a specific unit
+# The fidelity ledger repeats these tags. Body frame: x = 226.3 mm side,
+# y = 100 mm side (+y is the main solar face), z = 366 mm long axis.
+structure:
+  dims_m: [0.2263, 0.1, 0.366]          # [CDS] 6U envelope
+  mass_kg: 10.0                         # [ASSUMED] below CDS 6U max of 12 kg
+  inertia_model: uniform_box            # [ASSUMED] computed from dims & mass
+  cm_offset_m: [0.002, -0.003, 0.005]   # [ASSUMED] within typical CDS CG tolerance
+  # facets for drag/SRP and thermal: area m^2, normal (body), Cd/optical props
+  facets:
+    - {name: px,  area: 0.03660, normal: [1, 0, 0]}
+    - {name: mx,  area: 0.03660, normal: [-1, 0, 0]}
+    - {name: py,  area: 0.08283, normal: [0, 1, 0]}
+    - {name: my,  area: 0.08283, normal: [0, -1, 0]}
+    - {name: pz,  area: 0.02263, normal: [0, 0, 1]}
+    - {name: mz,  area: 0.02263, normal: [0, 0, -1]}
+    - {name: wing1_front, area: 0.08283, normal: [0, 1, 0], wing: 1}
+    - {name: wing1_back,  area: 0.08283, normal: [0, -1, 0], wing: 1}
+    - {name: wing2_front, area: 0.08283, normal: [0, 1, 0], wing: 2}
+    - {name: wing2_back,  area: 0.08283, normal: [0, -1, 0], wing: 2}
+  drag_cd: 2.2                          # [ASSUMED] standard free-molecular flat-plate value
+  srp: {spec: 0.1, diff: 0.3}           # [ASSUMED] specular/diffuse reflectivity
+
+solar:
+  # panels producing power; normal in body frame; area = cell area (packing applied)
+  cell_efficiency_bol: 0.295            # [ASSUMED] triple-junction GaAs class BOL
+  packing_factor: 0.75                  # [ASSUMED]
+  temp_coeff_per_c: -0.0022             # [ASSUMED] relative efficiency change per degC (GaAs class)
+  ref_temp_c: 28.0
+  mppt_efficiency: 0.92                 # [ASSUMED] array -> battery charge path
+  panels:
+    - {name: body_py, facet: py, thermal_node: structure}
+    - {name: wing1,   facet: wing1_front, thermal_node: wing1}
+    - {name: wing2,   facet: wing2_front, thermal_node: wing2}
+
+battery:
+  # 2S4P pack of 18650-class Li-ion cells
+  series: 2
+  parallel: 4
+  cell_capacity_ah: 3.2                 # [ASSUMED] 18650 NMC/NCA class
+  cell_r0_ohm: 0.035                    # [ASSUMED] at 25 C
+  cell_r1_ohm: 0.020                    # [ASSUMED] RC pair
+  cell_c1_f: 2000.0                     # [ASSUMED] tau = 40 s
+  coulombic_efficiency: 0.995           # [ASSUMED]
+  # OCV(SOC) for one cell at 25 C (shape typical of NMC; [ASSUMED])
+  ocv_soc: [0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  ocv_v:   [3.00, 3.30, 3.45, 3.55, 3.62, 3.67, 3.72, 3.79, 3.88, 3.97, 4.07, 4.18]
+  ocv_temp_coeff_v_per_c: 0.0002        # [ASSUMED]
+  # resistance rises strongly in the cold: R(T) = R25 * exp(Ea_over_R * (1/T - 1/T25))
+  r_arrhenius_k: 3500.0                 # [ASSUMED]
+  # usable capacity vs temperature (fraction of nominal)
+  cap_temp_c:   [-20, -10, 0, 10, 25, 45]
+  cap_temp_frac: [0.60, 0.75, 0.87, 0.95, 1.00, 1.00]   # [ASSUMED]
+  # capacity fade: calendar sqrt(t) + cycle (Ah-throughput) terms
+  fade_calendar_per_sqrt_day: 0.0010    # [ASSUMED]
+  fade_per_equiv_cycle: 0.00004         # [ASSUMED] ~20% after 5000 equivalent full cycles
+  v_cell_min: 3.0
+  v_cell_max: 4.2
+  charge_current_limit_a: 4.0           # [ASSUMED] pack-level (C/3)
+  mass_kg: 0.40
+
+loads_w:
+  # constant draws by component when powered [ASSUMED, typical CubeSat COTS class]
+  obc: 0.5
+  eps: 0.3
+  adcs_electronics: 0.6
+  star_tracker: 1.0
+  gyro: 0.2
+  magnetometer: 0.05
+  css: 0.05
+  rx: 0.4          # receiver always on
+  tx: 8.0          # S-band transmitter while on
+  payload: 7.0     # imager while imaging
+  heater_battery: 2.0
+  # reaction wheels: P = idle + |tau*omega|/eta_motor + k*|tau| [ASSUMED]
+  rw_idle: 0.15
+  rw_motor_eff: 0.6
+  rw_torque_coeff_w_per_nm: 150.0
+  # magnetorquer: P = sum(i^2 R); i = m / (N A)
+  mtq_w_per_am2_sq: 4.0      # [ASSUMED] ~0.16 W per rod at 0.2 Am2
+  dcdc_efficiency: 0.88      # [ASSUMED] battery bus -> loads
+
+thermal:
+  # lumped nodes: mass kg, cp J/kg/K, external facet list (radiating/absorbing)
+  nodes:
+    structure: {mass: 4.5, cp: 900.0,  facets: [px, mx, py, my, pz, mz]}
+    battery:   {mass: 0.40, cp: 1000.0}
+    obc:       {mass: 0.15, cp: 900.0}
+    wheels:    {mass: 0.60, cp: 900.0}
+    wing1:     {mass: 0.30, cp: 900.0, facets: [wing1_front, wing1_back]}
+    wing2:     {mass: 0.30, cp: 900.0, facets: [wing2_front, wing2_back]}
+  conductance_w_per_k:      # [ASSUMED]
+    structure-battery: 0.15
+    structure-obc: 0.5
+    structure-wheels: 0.6
+    structure-wing1: 0.05
+    structure-wing2: 0.05
+  # internal radiation battery<->structure folded into conductance above
+  surface:                  # [ASSUMED] alpha = solar absorptivity, eps = IR emissivity
+    body: {alpha: 0.55, eps: 0.80}
+    cells: {alpha: 0.90, eps: 0.85}
+    wing_back: {alpha: 0.40, eps: 0.85}
+  dissipation_node:         # where each load's heat goes
+    obc: obc
+    eps: structure
+    adcs_electronics: structure
+    star_tracker: structure
+    gyro: structure
+    magnetometer: structure
+    css: structure
+    rx: structure
+    tx: structure
+    payload: structure
+    heater_battery: battery
+    rw: wheels
+    mtq: structure
+    battery_joule: battery
+    dcdc_loss: structure
+  albedo: 0.30              # [ASSUMED] orbit-average Earth albedo
+  earth_ir_w_m2: 237.0      # [ASSUMED] mean Earth OLR
+  solar_constant_w_m2: 1361.0   # TSI (Kopp & Lean 2011)
+  limits_c:
+    battery_charge: [0.0, 45.0]
+    battery_discharge: [-20.0, 60.0]
+
+adcs:
+  rw:
+    preset: BCT_RWP015        # [BSK] 15 mNms, 4 mNm, 6000 rpm
+    count: 4
+    # pyramid: wheel axes at 54.74 deg (equal projection on x,y,z)
+    layout: pyramid
+    viscous_nms_per_rad_s: 1.0e-7   # [ASSUMED]
+    tach_quantization_rpm: 1.0      # [ASSUMED]
+  mtq:
+    max_dipole_am2: 0.2       # [ASSUMED] typical CubeSat torque rod class
+    quantization_am2: 0.0016  # [ASSUMED] 8-bit PWM
+  residual_dipole_am2: [0.005, -0.003, 0.008]   # [ASSUMED]
+  gyro:
+    rate_hz: 10
+    arw_deg_rt_hr: 0.3        # [ASSUMED] angle random walk, mid-grade MEMS
+    bias_walk_deg_hr_rt_hr: 3.0   # [ASSUMED] rate random walk magnitude
+    bias_init_deg_hr: [20.0, -15.0, 10.0]   # [ASSUMED] uncalibrated turn-on bias
+    bias_bound_deg_hr: 200.0
+    lsb_deg_s: 0.005          # [ASSUMED]
+    max_deg_s: 400.0
+  star_tracker:
+    rate_hz: 5
+    boresight_b: [0, 0, -1]   # [ASSUMED] looks along -z (anti-nadir-ish in nominal)
+    noise_cross_arcsec: 6.0   # [ASSUMED] CubeSat tracker class (1 sigma)
+    noise_roll_arcsec: 40.0   # [ASSUMED]
+    sun_exclusion_deg: 45.0   # [ASSUMED]
+    earth_exclusion_deg: 25.0 # [ASSUMED] from Earth limb
+    moon_exclusion_deg: 15.0  # [ASSUMED]
+    max_rate_deg_s: 2.0       # [ASSUMED] no solution above this
+    reacq_s: 8.0              # [ASSUMED] lost-in-space solve time
+    quat_lsb: 3.0518e-05      # int16 quaternion components
+  css:
+    rate_hz: 10
+    heads:                    # six heads on body faces
+      - [1, 0, 0]
+      - [-1, 0, 0]
+      - [0, 1, 0]
+      - [0, -1, 0]
+      - [0, 0, 1]
+      - [0, 0, -1]
+    fov_half_deg: 80.0
+    noise_frac: 0.01          # [ASSUMED]
+    max_counts: 4095          # 12-bit ADC
+    albedo_gain: 1.0          # albedo contamination enabled
+  magnetometer:
+    rate_hz: 10
+    noise_nT: 100.0           # [ASSUMED]
+    bias_nT: [300.0, -200.0, 150.0]   # [ASSUMED] residual after calibration
+    lsb_nT: 13.0              # [ASSUMED]
+    max_nT: 100000.0
+    mtq_coupling_nT_per_am2: 20000.0   # [ASSUMED] corruption while MTQs fire
+
+comms:
+  tx_rf_power_w: 1.0          # [ASSUMED] S-band CubeSat transmitter
+  tx_antenna_gain_dbi: 6.0    # [ASSUMED] patch
+  tx_antenna_axis_b: [0, 0, 1]   # +z faces nadir in nominal pointing
+  tx_antenna_beamwidth_deg: 70.0
+  freq_down_hz: 2.25e9
+  freq_up_hz: 2.06e9
+  downlink_rates_bps: [128000, 256000, 512000, 1024000, 2048000]
+  uplink_rate_bps: 64000
+  required_ebn0_db: 4.5       # [ASSUMED] coded BPSK/QPSK-class
+  implementation_margin_db: 3.0
+  frame_bytes: 1024           # F Prime ComCfg.TmFrameFixedSize default (v4.4.2)
+  data_recorder_bytes: 67108864   # 64 MiB [ASSUMED]
+  payload_rate_bps: 200000    # science data while imaging [ASSUMED]
+
+obc:
+  clock_offset_s: 0.35        # initial on-board clock error [ASSUMED]
+  clock_drift_ppm: 8.0        # [ASSUMED] TCXO-less oscillator class
+  boot_time_s: 20.0           # [ASSUMED]
+  watchdog_timeout_s: 5.0     # [ASSUMED]
+  cpu_scale: 25.0             # desktop CPU time x this = estimated flight CPU time [ASSUMED, crude]
