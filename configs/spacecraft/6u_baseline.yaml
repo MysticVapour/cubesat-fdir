@@ -51,9 +51,8 @@ battery:
   ocv_temp_coeff_v_per_c: 0.0002        # [ASSUMED]
   # resistance rises strongly in the cold: R(T) = R25 * exp(Ea_over_R * (1/T - 1/T25))
   r_arrhenius_k: 3500.0                 # [ASSUMED]
-  # usable capacity vs temperature (fraction of nominal)
-  cap_temp_c:   [-20, -10, 0, 10, 25, 45]
-  cap_temp_frac: [0.60, 0.75, 0.87, 0.95, 1.00, 1.00]   # [ASSUMED]
+  # Cold-temperature capacity loss is NOT a separate table: it emerges from R(T)
+  # (higher resistance -> earlier low-voltage cutoff under load).
   # capacity fade: calendar sqrt(t) + cycle (Ah-throughput) terms
   fade_calendar_per_sqrt_day: 0.0010    # [ASSUMED]
   fade_per_equiv_cycle: 0.00004         # [ASSUMED] ~20% after 5000 equivalent full cycles
@@ -100,7 +99,7 @@ thermal:
     structure-wing2: 0.05
   # internal radiation battery<->structure folded into conductance above
   surface:                  # [ASSUMED] alpha = solar absorptivity, eps = IR emissivity
-    body: {alpha: 0.55, eps: 0.80}
+    body: {alpha: 0.35, eps: 0.25}       # [ASSUMED] low-e finish: a thermal DESIGN choice (see ledger)
     cells: {alpha: 0.90, eps: 0.85}
     wing_back: {alpha: 0.40, eps: 0.85}
   dissipation_node:         # where each load's heat goes
@@ -192,6 +191,27 @@ comms:
   frame_bytes: 1024           # F Prime ComCfg.TmFrameFixedSize default (v4.4.2)
   data_recorder_bytes: 67108864   # 64 MiB [ASSUMED]
   payload_rate_bps: 200000    # science data while imaging [ASSUMED]
+
+eps:
+  rate_hz: 1                  # EPS housekeeping ADC update rate [ASSUMED]
+  adc_bits: 12
+  v_full_scale: 10.0          # battery/bus voltage channel
+  i_full_scale_a: 8.0         # bipolar current channels
+  noise_lsb: 1.0              # ADC noise, 1-sigma in LSB [ASSUMED]
+  uvlo_cell_v: 3.0            # EPS hardware under-voltage lockout -> all loads off
+  uvlo_recover_cell_v: 3.6    # hardware re-enable threshold
+
+thermal_sensors:
+  rate_hz: 1
+  noise_c: 0.2                # [ASSUMED]
+  lsb_c: 0.1
+  nodes: [battery, obc, wheels, structure, wing1, wing2]
+
+gps:
+  rate_hz: 1
+  pos_noise_m: 8.0            # [ASSUMED] 1-sigma per axis, CubeSat-class receiver
+  vel_noise_m_s: 0.1
+  enabled: true
 
 obc:
   clock_offset_s: 0.35        # initial on-board clock error [ASSUMED]
