@@ -25,6 +25,7 @@ import pandas as pd
 from fdirsim.bridge import protocol as P
 from fdirsim.bridge.fsw_process import FSW_BIN, FSW_DICT, FswProcess
 from fdirsim.comms.fprime_dict import Dictionary, EventRec, TlmSample
+from fdirsim.comms.null import NullRadio
 from fdirsim.devices import models as M
 from fdirsim.scenario.schema import REPO_ROOT, Scenario, load_scenario, resolve_configs
 from fdirsim.seeds import SeedTree
@@ -33,16 +34,6 @@ from fdirsim.sim.thermal import ThermalNetwork
 from fdirsim.sim.world import NS, World
 
 SEQ_DIR = REPO_ROOT / "fsw" / "build-artifacts" / "seq"
-
-
-class NullRadio:
-    """No ground segment: receiver never locks, modem never has room."""
-
-    def step(self, t, truth, tx_frames, switches):
-        return [], P.DeviceFrame(struct.pack("<HBBI", 0, int(switches.get("tx", False)), 0, 0))
-
-    def finish(self, out_dir):
-        pass
 
 
 class Simulation:
@@ -101,6 +92,9 @@ class Simulation:
         self.events: list[dict] = []
         self.rows: list[dict] = []
         self.wall = {"world": 0.0, "fsw": 0.0, "other": 0.0}
+        self.record_items = False
+        self.item_log: list = []
+        self.output_log: list = []
 
     # ------------------------------------------------------------------ OBC lifecycle
     def obc_time_ns(self, t):
@@ -202,10 +196,14 @@ class Simulation:
         for seu in getattr(self, "pending_seu", []):
             items.append((P.Dev.SEU, seu))          # radiation acts on powered or unpowered RAM alike
         self.pending_seu = []
+        if self.record_items:
+            self.item_log.append((k, self.obc_time_ns(t), [(d, bytes(f)) for d, f in items]))
         # ---- flight software
         if self.use_fsw and self.obc_on:
             try:
                 done = self.fsw.tick(k, self.obc_time_ns(t), items)
+                if self.record_items:
+                    self.output_log.append((k, dict(done.actuators), list(done.radio_frames)))
             except (ConnectionError, OSError):
                 self.obc_reset(t, "fsw_crash")
                 done = None
@@ -225,9 +223,12 @@ class Simulation:
                 self._egse(t, done)
         w2 = time.perf_counter()
         # ---- actuators -> Basilisk inputs for [t, t+dt]
+        self.act.enforce_faults()
         self.world.set_rw_torque(self.act.rw_torque)
         self.world.set_mtb_dipole(self.act.mtq)
-        self.world.set_residual_dipole_torque(np.array(self.craft["adcs"]["residual_dipole_am2"]))
+        self.world.set_residual_dipole_torque(np.array(self.craft["adcs"]["residual_dipole_am2"]),
+                                              extra_B=np.array(self.craft["adcs"].get("disturbance_torque_nm", [0, 0, 0]), float))
+        self._sig_prev = tr.sigma_BN.copy()
         self._log(k, t, tr)
         w3 = time.perf_counter()
         self.world.step_to((k + 1) * dt_ns)
@@ -275,6 +276,12 @@ class Simulation:
             row[f"rw{i}_rpm"] = float(s * 60 / (2 * math.pi))
         for i, q in enumerate(tr.sigma_BN):
             row[f"sigma{i}"] = float(q)
+        sp = getattr(self, "_sig_prev", tr.sigma_BN)   # truth at the previous tick = Adcs telemetry sample time
+        for i, q in enumerate(sp):
+            row[f"sigma_tm{i}"] = float(q)
+        row["gyro_bias_true_degh"] = float(np.linalg.norm(self.dev["gyro"].bias) * 180 / math.pi * 3600)
+        for i, b in enumerate(self.dev["gyro"].bias):
+            row[f"gyro_bias{i}_degh"] = float(b * 180 / math.pi * 3600)
         for n, v in self.temps.items():
             row[f"T_{n}"] = v
         row.update({f"sw_{k_}": v for k_, v in self.act.switches.items()})
@@ -298,6 +305,7 @@ class Simulation:
                    "truth_sha256": h, "resets": self.resets, "fsw_boots": self.fsw.boots if self.fsw else 0,
                    "cpu_ms_by_task": {k: v / 1e6 for k, v in self.cpu_ns.items()},
                    "cpu_tick_max_us": self.cpu_tick_max_ns / 1e3, "wall_s": self.wall,
+                   "fsw_memory": getattr(self.fsw, "last_memory", {}) if self.fsw else {},
                    "git": _git_sha(), "energy_ledger_J": self.power.ledger.as_dict()}
         (self.out / "summary.json").write_text(json.dumps(summary, indent=1, default=float))
         return summary, df

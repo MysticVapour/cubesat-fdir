@@ -230,7 +230,9 @@ class GroundSegment:
         self.clock_pairs: list[tuple[float, float]] = []                # (t_true_est_tx, t_obc)
         # uplink
         self.cmd_queue: deque[tuple[str, tuple, str]] = deque()        # (cmd name, args, why)
-        self.up_seq = 0
+        self.up_seq = 0                 # APID 0 (commands); other APIDs in up_seq_apid
+        self.up_seq_apid = {}
+        self.tt_count = 0
         self.tc_frame_seq = 0
         self.up_credit = 0.0
         self.uplink_log: list[dict] = []
@@ -244,6 +246,8 @@ class GroundSegment:
         self.sc_rx_on = True
         self.faults: dict = {}
         self.acm_target_db = 3.0
+        self.planned = sorted(scenario.ground_commands, key=lambda c: c["t"])
+        self.auto_commission = auto_commission and scenario.auto_commission
         self.benign = {"PrmFileReadError", "QueueOverflow", "OpCodeDispatched", "OpCodeCompleted"}
         self.last_adjust_t = -1e9
         self.adjusted_pass = None
@@ -412,6 +416,9 @@ class GroundSegment:
             self.anomalies.append(a)
 
     def _operator(self, t, lock):
+        while self.planned and self.planned[0]["t"] <= t:
+            c = self.planned.pop(0)
+            self.cmd_queue.append((c["cmd"], tuple(c.get("args", [])), c.get("why", "planned")))
         # routine commissioning: first contact after boot with the vehicle in SAFE -> NOMINAL
         mode = self.value("modeMgr.Mode")
         if self.auto_commission and not self.commissioned and mode == "SAFE" and self.open_anomaly is None:
@@ -447,9 +454,16 @@ class GroundSegment:
             self.up_credit += self.cfg_c["uplink_rate_bps"] * 0.1 / 8
             while self.cmd_queue and self.up_credit > 0:
                 name, args, why = self.cmd_queue.popleft()
-                pkt = self.dict.encode_command(name, *args)
-                frame = ccsds.tc_frame(ccsds.space_packet(0, self.up_seq, pkt), self.tc_frame_seq)
-                self.up_seq = (self.up_seq + 1) & 0x3FFF
+                if name == "RAW_PKT":             # (apid, packet bytes)
+                    apid, pkt = args
+                    seq = self.up_seq_apid.get(apid, 0)
+                    self.up_seq_apid[apid] = (seq + 1) & 0x3FFF
+                    frame = ccsds.tc_frame(ccsds.space_packet(apid, seq, pkt), self.tc_frame_seq)
+                    args = (apid, len(pkt))
+                else:
+                    pkt = self.dict.encode_command(name, *args)
+                    frame = ccsds.tc_frame(ccsds.space_packet(0, self.up_seq, pkt), self.tc_frame_seq)
+                    self.up_seq = (self.up_seq + 1) & 0x3FFF
                 self.tc_frame_seq = (self.tc_frame_seq + 1) & 0xFF
                 self.up_credit -= len(frame)
                 lost = self.rng.random() < fer_from_margin(L.ul_margin_db - self.cfg_c["implementation_margin_db"])
@@ -481,6 +495,23 @@ class GroundSegment:
             # else: still propagating when the pass ended -> lost
         self.in_flight_up = keep
         return out
+
+    def schedule_timetagged(self, cmds, why="time-tagged"):
+        """cmds: list of (utc_unix_seconds, command name, args). Builds an ABSOLUTE-time sequence,
+        queues its file uplink and a CS_RUN for the next contact. Execution times are judged by the
+        on-board clock (including its drift / correction state)."""
+        from fdirsim.comms import sequences as S
+        recs = []
+        for t_unix, name, args in sorted(cmds, key=lambda c: c[0]):
+            s = int(t_unix)
+            recs.append((S.REC_ABSOLUTE, s, int(round((t_unix - s) * 1e6)), self.dict.encode_command(name, *args)))
+        data = S.build_sequence(recs)
+        self.tt_count += 1
+        dest = f"seq/tt_{self.tt_count}.bin"
+        for pkt in S.file_uplink_packets(data, dest):
+            self.cmd_queue.append(("RAW_PKT", (S.PKT_FILE, pkt), f"{why}: file uplink {dest}"))
+        self.cmd_queue.append(("Flight.cmdSeq.CS_RUN", (dest, "NO_BLOCK"), why))
+        return dest
 
     def inject_raw_uplink(self, frame: bytes):
         """Test / fault hook: transmit an arbitrary (possibly malformed) TC frame at the next contact."""

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from fdirsim.bridge.protocol import DeviceFrame
+from fdirsim.devices.models import seu_event
 from fdirsim.comms import ccsds
 from fdirsim.scenario.schema import FaultSpec
 from fdirsim.seeds import draw
@@ -48,12 +48,14 @@ def rw_friction_rv(sim, f):
 
 
 def rw_stuck(sim, f, sev):
-    # seized bearing: friction torque far above motor authority -> wheel stops and stays
+    # seized bearing: Coulomb friction above the 4 mN m motor authority -> wheel stops and no
+    # longer responds. (Basilisk's friction model parks it within ~10 rpm of zero; larger values
+    # misbehave numerically near zero speed -- see fidelity ledger.)
     k = _rw_index(f.spec.target)
     rw = sim.world.rws.ReactionWheelData[k]
     f.saved = (rw.fCoulomb, rw.cViscous)
-    rw.fCoulomb = 0.05
-    rw.cViscous = 1e-3
+    rw.fCoulomb = 0.006
+    rw.cViscous = 1e-5
 
 
 def rw_failed(sim, f, sev):
@@ -168,7 +170,7 @@ def seu(sim, f, sev):
     rng = f.rng
     off = int(f.spec.params.get("byte", rng.integers(0, int(f.spec.params.get("region_len", 32)))))
     bit = int(f.spec.params.get("bit", rng.integers(0, 8)))
-    sim.pending_seu.append(DeviceFrame(struct.pack("<HIB", region, off, bit)))
+    sim.pending_seu.append(seu_event(region, off, bit))
     f.detail = f"region {region} byte {off} bit {bit}"
 
 

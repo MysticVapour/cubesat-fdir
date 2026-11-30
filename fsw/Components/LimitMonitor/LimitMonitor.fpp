@@ -11,6 +11,7 @@ module Components {
     sync input port modeIn: Sim.ModeSet
     output port tlmGet: Fw.TlmGet
     output port seqRun: Svc.CmdSeqIn
+    sync input port seqDone: Fw.CmdResponse
 
     time get port timeCaller
     telemetry port tlmOut
@@ -29,6 +30,9 @@ module Components {
 
     event LimitViolation(idx: U8, chanId: U32, value: F32, lo: F32, hi: F32) severity warning high \
       format "Limit {} (chan 0x{x}) violated: {} not in [{}, {}]"
+    event LimitYellow(idx: U8, chanId: U32, value: F32, lo: F32, hi: F32) severity warning low \
+      format "Limit {} (chan 0x{x}) yellow: {} not in [{}, {}]"
+    event SafeSequenceDone(status: Fw.CmdResponse) severity activity high format "Safe-mode sequence finished: {}"
     event SafeSequenceStarted(idx: U8) severity warning high format "Limit {} -> safe-mode sequence started"
   }
 }

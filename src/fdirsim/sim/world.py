@@ -290,7 +290,8 @@ class World:
         self.rw_axes = np.array(axes)
         for k, g in enumerate(axes):
             rwf.create(rwcfg["preset"], g, Omega=w0[k], RWModel=messaging.BalancedWheels,
-                       cViscous=rwcfg["viscous_nms_per_rad_s"], label=f"RW{k + 1}")
+                       cViscous=rwcfg["viscous_nms_per_rad_s"], fCoulomb=float(rwcfg["coulomb_nm"]),
+                       label=f"RW{k + 1}")
         rwse = reactionWheelStateEffector.ReactionWheelStateEffector()
         rwse.ModelTag = "rws"
         rwf.addToSpacecraft("rws", rwse, sc)
@@ -390,8 +391,12 @@ class World:
         p.mtbDipoleCmds = list(map(float, m)) + [0.0] * (36 - len(m))
         self.mtb_cmd_msg.write(p, self.t_ns)
 
-    def set_residual_dipole_torque(self, m_res_B):
+    def set_residual_dipole_torque(self, m_res_B, extra_B=None):
+        """Residual-dipole torque m x B, plus an optional constant body-fixed disturbance (test knob)."""
         b_B = self.dcm_BN() @ self.b_field_N()
+        tq = np.cross(m_res_B, b_B)
+        if extra_B is not None:
+            tq = tq + extra_B
         p = messaging.CmdTorqueBodyMsgPayload()
-        p.torqueRequestBody = np.cross(m_res_B, b_B).tolist()
+        p.torqueRequestBody = tq.tolist()
         self.ext_torque_msg.write(p, self.t_ns)

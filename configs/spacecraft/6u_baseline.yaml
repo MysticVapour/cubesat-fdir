@@ -132,6 +132,7 @@ adcs:
     # pyramid: wheel axes at 54.74 deg (equal projection on x,y,z)
     layout: pyramid
     viscous_nms_per_rad_s: 1.0e-7   # [ASSUMED]
+    coulomb_nm: 5.0e-5              # [BSK] RWP015 preset value (passed explicitly: create() does not keep it)
     tach_quantization_rpm: 1.0      # [ASSUMED]
   mtq:
     max_dipole_am2: 0.2       # [ASSUMED] typical CubeSat torque rod class
@@ -190,7 +191,7 @@ comms:
   implementation_margin_db: 3.0
   frame_bytes: 1024           # F Prime ComCfg.TmFrameFixedSize default (v4.4.2)
   data_recorder_bytes: 67108864   # 64 MiB [ASSUMED]
-  payload_rate_bps: 200000    # science data while imaging [ASSUMED]
+  payload_rate_bps: 20000     # science data while imaging [ASSUMED]; balanced vs. downlink (gate e)
 
 eps:
   rate_hz: 1                  # EPS housekeeping ADC update rate [ASSUMED]

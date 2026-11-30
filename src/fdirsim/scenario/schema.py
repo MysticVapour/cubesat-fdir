@@ -118,6 +118,9 @@ class Scenario(Strict):
     rates: Rates = Rates()
     fsw: Literal["fprime", "none"] = "fprime"
     faults: list[FaultSpec] = []
+    # ground-planned commands (test procedures / ops plans): queued for uplink at time t
+    ground_commands: list[dict[str, Any]] = []
+    auto_commission: bool = True
     record: list[str] = ["truth", "fsw_tlm", "ground", "faults", "contacts"]
 
 

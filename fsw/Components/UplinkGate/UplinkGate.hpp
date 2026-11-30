@@ -10,8 +10,9 @@ class UplinkGate final : public UplinkGateComponentBase {
   private:
     void dataIn_handler(FwIndexType portNum, Fw::Buffer& data, const ComCfg::FrameContext& context) override;
     void dataReturnIn_handler(FwIndexType portNum, Fw::Buffer& data, const ComCfg::FrameContext& context) override;
-    bool m_learned;
-    U16 m_expected;
+    static constexpr U16 N_APID = 8;   // command, file, ... (F Prime packet types)
+    bool m_learned[N_APID];
+    U16 m_expected[N_APID];
     U32 m_acc, m_rej;
 };
 }  // namespace Components

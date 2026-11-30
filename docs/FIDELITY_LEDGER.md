@@ -1,80 +1,85 @@
-# Fidelity ledger (first draft)
+# Fidelity ledger
 
-Status: **draft, 2026-11-29. Nothing below is implemented or validated yet.**
+Status: **Phase 0, realism-gate version (2026-11-30).** This file lists every modeled effect: how it is modeled, where its parameters come from, and what is knowingly approximated or missing. Gate item (f).
 
-**What this file is:** every physical or operational effect the testbed models, how it is modeled, where its parameters come from, and what is knowingly left out. It is updated at every milestone; gate item (f) is the finished version.
-
-**Columns**
-- **Source:** **N** = native Basilisk module, **C** = custom code (ours), **F** = stock F Prime, **N+C** = native plus our extension.
-- **Status:** planned → implemented → tested → gate-verified.
-- **Params:** "TBD" means not chosen yet. I will not fill these with guessed numbers; each gets a citation (datasheet, paper, or a stated engineering assumption, labeled as such) when implemented.
+**Source:** **N** = native Basilisk module · **C** = custom code (ours) · **F** = stock F Prime · **N+C** = native plus our extension.
+**Status:** implemented → tested (unit test) → gate-verified (evidence in `docs/realism_report.md`).
+**Parameter tags** (from `configs/`): **[BSK]** Basilisk preset (itself from a vendor sheet); **[CDS]** CubeSat Design Specification; **[ASSUMED]** an engineering assumption typical of the class, *not* from a specific flight unit. Most parameters are [ASSUMED]; that is the main limitation of this testbed.
 
 ## Orbit and environment
-| Effect | Model | Source | Params / reference | Known approximations and gaps | Status |
+| Effect | Model | Src | Parameters / reference | Approximations and gaps | Status |
 |---|---|---|---|---|---|
-| Earth gravity incl. J2 | Spherical harmonics (degree/order TBD, ~8) | N | Basilisk-shipped gravity coefficient file (which field model: to verify) | Truncated field; no solid/ocean tides | planned |
-| Sun/Moon gravity | Point-mass third body via SPICE | N | JPL DE430 ephemeris (downloaded, see audit) | none material for LEO | planned |
-| Atmospheric drag | NRLMSISE-00 density + faceted drag | N | Picone et al. (2002), JGR 107(A12). Solar/geomagnetic indices: fixed or historical, TBD | Drag coefficient is a fixed assumption; density model error is often tens of %; no co-rotating wind detail beyond the model | planned |
-| Solar radiation pressure | Faceted SRP with shadow | N | facet optical properties TBD | simple specular/diffuse split | planned |
-| Eclipse | Conical shadow incl. penumbra | N | | Spherical Earth; no atmospheric refraction | planned |
-| Magnetic field | World Magnetic Model | N | WMM coefficient version shipped with Basilisk (to verify, WMM2025 preferred) | Main field only; no crustal or space-weather disturbance | planned |
-| Earth albedo / IR | `earthRadiationModel` | N | to verify inputs/outputs | Likely uniform albedo, not a cloud map | planned |
-| Light-time | range / c (LEO), ~1.28 s (lunar) | C | c = 299 792 458 m/s | none | planned |
+| Earth gravity incl. J2 | Spherical harmonics 8×8 | N | GGM03S (Basilisk support data) | Truncated field; no tides | gate-verified (a) |
+| Sun/Moon gravity, ephemerides | Point masses, SPICE | N | JPL DE430, NAIF LSK/PCK | none material for LEO | gate-verified (a) |
+| Drag | NRLMSISE-00 density + 10-facet drag | N | Picone et al. 2002; Cd 2.2 [ASSUMED]; **constant** F10.7 = 150, Ap = 15 | No space-weather variation; facet shadowing ignored; density model error is tens of % | gate-verified (a) |
+| Solar radiation pressure | Faceted SRP with eclipse | N | specular 0.1, diffuse 0.3 [ASSUMED] | | implemented |
+| Eclipse | Conical umbra/penumbra | N | | Spherical Earth, no refraction | gate-verified (a) |
+| Magnetic field | WMM2025 | N | NOAA/BGS WMM2025 | Main field only | implemented |
+| Earth albedo (sensors, thermal) | Uniform albedo 0.30 × flat-plate view factor × cos(solar zenith at sub-satellite point) | C | [ASSUMED] | Crude: no cloud map, no geometry integration (Basilisk's albedo module exists but is unused) | implemented |
+| Earth IR (thermal) | 237 W/m² × view factor | C | [ASSUMED] | | implemented |
+| Ground-station geometry | Basilisk `groundLocation` at WGS84 positions | N+C | approximate public site coordinates | Elevation uses geocentric "up" (≤0.2° from geodetic); flat 10° mask, no terrain | gate-verified (a) |
+| Light time | range / c, plus configurable one-way delay | C | c = 299 792 458 m/s | | implemented |
 
 ## Attitude dynamics, actuators, disturbances
-| Effect | Model | Source | Params / reference | Known approximations and gaps | Status |
+| Effect | Model | Src | Parameters / reference | Approximations and gaps | Status |
 |---|---|---|---|---|---|
-| Rigid-body dynamics | Hub + RW state effectors | N | 6U mass/inertia TBD (cite a public 6U configuration) | Rigid body: no flexible panels, no fuel slosh (no fuel in LEO config) | planned |
-| Reaction wheels | Torque/speed limits, Coulomb + viscous friction | N | Basilisk preset for a CubeSat wheel (e.g. `BCT_RWP015`, `NanoAvionics_RW0` exist) vs datasheet, TBD | No jitter/imbalance, no bearing temperature effect on friction | planned |
-| Gravity-gradient torque | Native effector | N | | | planned |
-| Residual magnetic dipole | m × B torque | C | dipole magnitude TBD (engineering assumption, labeled) | Constant dipole; real residuals vary with current draw | planned |
-| Magnetorquers | Commanded dipole × B, max dipole, quantization | N+C | max dipole TBD (datasheet) | No hysteresis/core saturation | planned |
+| Rigid-body dynamics | Hub + wheel state effectors, RK4 at 50 Hz | N | 10 kg [ASSUMED, below CDS 12 kg]; inertia from uniform box + two wing plates | Rigid: no flexible panels; wings fixed in deployed geometry even if the deployment fault is active | tested (step convergence 50 vs 100 Hz) |
+| Reaction wheels | 4 × RWP015 in a pyramid; torque/speed limits; Coulomb + viscous friction | N | [BSK] 15 mNms, 4 mN·m, 6000 rpm, Coulomb 5×10⁻⁵ N·m; viscous 1×10⁻⁷ [ASSUMED] | No jitter or imbalance. Note: `rwFactory.create()` drops the preset's Coulomb friction when other kwargs are given, so it is passed explicitly | gate-verified (d) |
+| Seized wheel (fault) | Coulomb friction raised to 6 mN·m (above motor authority) | N+C | | Basilisk's friction handling near zero speed parks the wheel at ~8 rpm, not exactly 0; friction ≥ 20 mN·m misbehaves numerically, hence this value | tested |
+| Gravity gradient | Native | N | | | implemented |
+| Residual magnetic dipole | m × B through external torque, updated at 10 Hz | C | (5, −3, 8) mA·m² [ASSUMED] | Constant dipole | implemented |
+| Magnetorquers | Dipole × B, 0.2 A·m² max, 8-bit quantization, 7/10 duty cycle | N+C | [ASSUMED] | No hysteresis or core saturation | gate-verified (c) |
+| Constant disturbance (test knob only) | Body-fixed torque | C | gate (d) uses 2×10⁻⁶ N·m | Test stimulus, not a physical model | — |
 
-## Sensors
-| Effect | Model | Source | Params / reference | Known approximations and gaps | Status |
+## Sensors (all produce raw device frames; see `docs/DEVICE_FRAMES.md`)
+| Effect | Model | Src | Parameters | Approximations and gaps | Status |
 |---|---|---|---|---|---|
-| Gyro noise, bias walk, quantization, saturation | `imuSensor` | N+C | ARW/bias instability TBD from a MEMS gyro datasheet | Bias walk as bounded random walk; no temperature-dependent bias | planned |
-| Star tracker noise | `starTracker` | N | accuracy TBD (CubeSat tracker datasheet) | | planned |
-| Star tracker Sun/Earth/Moon exclusion, slew-rate limit, reacquisition | Geometric cones + rate threshold + delay | C | angles/rates TBD (datasheet) | Binary valid/invalid; no graceful accuracy degradation near limits; no stray-light model | planned |
-| Coarse sun sensors | `coarseSunSensor` + albedo | N+C | | Cosine response | planned |
-| Magnetometer | `magnetometer` (noise, bias, scale, saturation, stuck/spike faults) | N+C | TBD datasheet | Corruption while MTQs fire modeled as a gross additive error | planned |
-| Sensor update rates, sample-and-hold, timestamps | Device layer | C | per-device rates TBD | Timestamps from device clocks; no bus arbitration delays | planned |
-| ADC quantization (power/thermal sensors) | Device layer | C | bits TBD | | planned |
+| Gyro | Farrenkopf: white angle random walk + bounded bias random walk + turn-on bias, scale-factor fault, 0.005 °/s LSB, ±400 °/s | C | ARW 0.3 °/√h, bias walk 3 °/h/√h [ASSUMED mid-grade MEMS] | No temperature-dependent bias, no g-sensitivity. Basilisk's IMU lumps noise into one bounded walk, hence custom | tested (ARW std, √t growth) |
+| Star tracker | Noise 6″ cross / 40″ roll; Sun 45°, Earth-limb 25°, Moon 15° exclusion; 2 °/s slew limit; 8 s reacquisition; int32 quaternion | C | [ASSUMED, CubeSat tracker class] | Binary valid/invalid, no graceful degradation near limits, no stray light | gate-verified (d) |
+| Sun sensors | 6 cosine heads, 80° FOV, 1 % noise, 12-bit, albedo contamination | C | [ASSUMED] | Basilisk CSS exists; custom chosen for the common fault framework | implemented |
+| Magnetometer | Noise 100 nT, bias, 13 nT LSB, ±100 µT, MTQ coupling 20 µT per A·m² | C | [ASSUMED] | FSW reads it only at the end of the MTQ-off window | implemented |
+| Wheel tachometers | 1 rpm quantization, failure flags | C | | | implemented |
+| EPS / thermal housekeeping | 12-bit ADC, 1 Hz, noise 1 LSB; thermistors 0.2 °C noise, 0.1 °C LSB | C | [ASSUMED] | | implemented |
+| GPS | 8 m / 0.1 m/s noise, 1 Hz, fix flag | C | [ASSUMED] | No outage geometry; OBC clock is *not* disciplined to GPS time | implemented |
+| Sample-and-hold, update rates | Device-specific rates; FSW sees frame age | C | | No bus arbitration delays | implemented |
 
 ## Power and thermal
-| Effect | Model | Source | Params / reference | Known approximations and gaps | Status |
+| Effect | Model | Src | Parameters | Approximations and gaps | Status |
 |---|---|---|---|---|---|
-| Solar array output | One panel model per facet/wing; cosine law × efficiency × degradation factor | N+C | cell efficiency/area TBD | No cell temperature coefficient unless added; no string-level shadowing | planned |
-| Battery | Equivalent circuit (OCV(SOC,T) + R0 + 1 RC), temperature-dependent capacity/resistance, capacity fade | C | Plett, *Battery Management Systems Vol. 1* (2015) for model structure; cell parameters TBD (18650-class datasheet) | Lumped pack; no cell balancing; fade model simplified | planned |
-| Bus voltage, loads per mode | Battery terminal voltage; load table per mode | C | load table TBD | Unregulated battery bus; converter efficiency as a constant | planned |
-| Thermal | ~5 lumped nodes, radiative/conductive couplings, heaters with thermostat | C | couplings TBD | **Coarse.** Not a validated thermal model; predicts trends, not absolute temperatures within a few °C | planned |
+| Solar arrays | Per panel: cosine × η(T) × packing × degradation × shadow; MPPT 92 % | C | η 29.5 % BOL [ASSUMED triple-junction GaAs], −0.22 %/°C | No string-level shadowing; no albedo onto arrays | gate-verified (b) |
+| Battery | 2S4P, 1-RC equivalent circuit, OCV(SOC) table, Arrhenius R(T), coulombic efficiency, calendar + cycle fade, cell failure | C | Model structure after Plett, *Battery Management Systems* vol. 1; cell values [ASSUMED 18650 class] | Lumped pack, no balancing; cold-capacity loss emerges from R(T) only | gate-verified (b), tested (cold delivers less) |
+| Bus, loads, DC-DC | Unregulated battery bus, constant 88 % DC-DC; per-component load table per switch state | C | [ASSUMED] | | gate-verified (b) |
+| EPS under-voltage lockout | Hardware UVLO at 3.0 V/cell, recovery 3.6 V/cell; unpowers OBC and loads | C | [ASSUMED] | | implemented |
+| Thermal | 6 lumped nodes, radiation/absorption per facet, conductive couplings, internal dissipation, heater | C | **Body finish α 0.35 / ε 0.25 was chosen as a thermal design parameter** so the body stays in a typical band | **Coarse**: trends and heater duty, not absolute temperatures to a few °C. The first draft (α 0.55 / ε 0.80) ran the body to −40 °C in nominal mode | gate-verified (b) temperature ranges |
 
-## Flight computer and software
-| Effect | Model | Source | Params / reference | Known approximations and gaps | Status |
+## Flight computer and flight software
+| Effect | Model | Src | Parameters | Approximations and gaps | Status |
 |---|---|---|---|---|---|
-| Flight software framework | F Prime v4.4 in Linux container | F | | Runs on a desktop CPU, not flight hardware | planned |
-| Scheduling | Sim-driven tick, single-threaded rate groups | F+C | 10 Hz / 1 Hz / 0.1 Hz | No real-time preemption or interrupt latency | planned |
-| CPU and memory budgets | Measured per component, scaled to a reference OBC | C | scale factor TBD | **Crude proxy.** Desktop→flight CPU scaling is not exact | planned |
-| OBC reset | FSW process kill/restart; NV state persists | C | | Boot time is a modeled delay | planned |
-| SEU | Targeted bit flips in registered memory regions | C | | Not a full-memory radiation model; no latch-up | planned |
-| Watchdog | Sim-side timer, resets FSW if not petted | C | timeout TBD | | planned |
-| On-board clock drift | offset + drift + jitter | C | drift rate TBD (oscillator class) | Linear drift; no temperature dependence | planned |
+| Flight software framework | F Prime v4.4.2, stock CdhCore / CCSDS / FileHandling / CmdSequencer plus custom components | F+C | | Runs on a desktop CPU in Linux Docker, not flight hardware | gate-verified (g) |
+| Scheduling | Cooperative OSAL (`fsw/Os/Coop`): thread-less tasks dispatched round-robin until all queues are idle, every 10 Hz tick; sim-time `RawTime` | C | rate groups 10 / 1 / 0.1 Hz | No preemption, interrupt latency or priority effects: execution is a sequential sweep | gate-verified (g) |
+| CPU and memory budget | Per-task thread CPU time measured each tick and logged on the host (not telemetry) | C | scale factor 25× to a CubeSat OBC [ASSUMED] | **Crude proxy** | implemented |
+| OBC reset / watchdog / UVLO | FSW process killed; 20 s boot; parameter DB and sequences persist as files | C | watchdog 5 s [ASSUMED] | **Recorder is RAM-backed** and loses data on reset (real recorders are often flash) | implemented |
+| SEU | One bit flipped in a registered region: ADCS gains, EPS config, limit table | C | | Targeted emulation, not a full-memory radiation model; no latch-up | implemented |
+| On-board clock | offset 0.35 s + 8 ppm drift; ground-commanded `CLOCK_ADJUST` | C | [ASSUMED] | Linear drift, no temperature dependence | implemented |
+| On-board frames | J2000 ↔ Earth-fixed via GMST + IAU-1976 precession | C | | No nutation (≤ ~17″) or polar motion | implemented |
+| Baseline FDIR | Limit table → stored safe sequence (CmdSequencer); returning to nominal needs a ground command | C+F | Limits in `fsw/Flight/Top/FlightTopology.cpp` | Classical by design; no wheel reconfiguration | implemented |
 
-## Comms and ground
-| Effect | Model | Source | Params / reference | Known approximations and gaps | Status |
+## Communications and ground
+| Effect | Model | Src | Parameters | Approximations and gaps | Status |
 |---|---|---|---|---|---|
-| Packets and frames | CCSDS Space Packet + TM/TC transfer frames, CRC | F+C | CCSDS 133.0-B (Space Packet), 132.0-B (TM SDL), 232.0-B (TC SDL) | No channel coding (e.g. LDPC/Reed-Solomon) modeled bit-exact; coding gain folded into error-rate curve | planned |
-| Link budget / data rate vs elevation | Free-space loss → Eb/N0 → rate step | C (maybe N `linkBudget`) | antenna/TX TBD | No atmospheric/rain loss beyond a margin term; no pointing loss detail | planned |
-| Frame loss, bit errors | Error rate from Eb/N0 + random burst outages | C | | Independent errors (no burst model initially) | planned |
-| Ground stations and contacts | Geometry from truth orbit, ~10° mask | C | real station coordinates TBD | Flat horizon mask (no terrain) | planned |
-| Station booking, conflicts, weather | Random background load, lead time, outage probability | C | assumptions, labeled | Synthetic, not from a real network's statistics | planned |
-| Operator response | Response-time distribution with staffing shifts, bounded by contacts | C | **engineering assumption**: no good public dataset exists that I know of | Single operator policy; no ground-side diagnosis errors | planned |
-| Uplink validation | Sequence counters, CRC, format checks, time-tagged commands | F+C | | No cryptographic authentication | planned |
+| Packets and frames | CCSDS Space Packets; TM frames (1024 B, FECF), TC frames (CRC) via stock F Prime `Svc.Ccsds`; ground codec in Python | F+C | CCSDS 133.0-B, 132.0-B, 232.0-B | Channel coding not bit-exact: a post-decoding frame-error "waterfall" is used | tested |
+| Uplink validation | TC CRC/length/SCID (stock); per-APID sequence gate (simplified COP-1 FARM, window 64, rejects replays) | F+C | | No retransmission (no full COP-1), no authentication/encryption | tested |
+| Store-and-forward | 16 MiB HK ring (overwrite oldest) + 48 MiB science partition (overflow counted); real-time + playback paced by modem free space | C | [ASSUMED] | **Science content is synthetic filler; only the volume is modeled.** Real-time and played-back HK both go down (duplicates) | gate-verified (e) |
+| Link budget, adaptive rate | FSPL, antenna pattern (6 dBi, Gaussian lobe), atmosphere ∝ airmass, 0.5 dB scintillation; highest of 0.128–2.048 Mbps with ≥ 3 dB margin | C | [ASSUMED] | No polarization or pointing loss beyond the pattern; no Doppler | gate-verified (e) |
+| Frame loss, bit errors | FER = logistic waterfall of margin; failed frames erased or corrupted (CRC catches them) | C | [ASSUMED] | No burst/fade correlation beyond per-tick scintillation | tested |
+| Contacts and booking | Ground predicts passes by J2-secular propagation (imperfect orbit knowledge); background demand 25 %, single antenna, 6 h lead time, weather 5 % + station outage 2 % per pass | C | [ASSUMED] | Synthetic statistics, not from a real network. Emergency re-booking not modeled | implemented |
+| Ground processing, operator | 2 s processing; lognormal response (median 20 min staffed / 4 h unstaffed, σ 0.8); classical playbook; per-pass clock correlation | C | **[ASSUMED]: no public dataset** | Single operator, no misdiagnosis | implemented |
+| Time-tagged commands | Absolute-time sequences built on the ground, uplinked via FileUplink, run by CmdSequencer | F+C | | Executed against the on-board clock, so clock error becomes timing error (intended) | tested (format matches `fprime-seqgen`) |
 
-## Known gaps (not modeled at all, initially)
-- Flexible structures, panel vibration, wheel jitter.
-- Radiation dose effects beyond SEUs (degradation of cells and electronics over mission life).
-- Space weather variability in drag and the magnetic field.
-- Multipath, Doppler tracking/ranging, ground antenna slew limits.
-- Payload-specific behavior (the "science" is an abstract data generator and pointing requirement).
-- Cislunar configuration: thrusters and propellant are needed for momentum management there (see ARCHITECTURE §10).
+## Known gaps (not modeled)
+- Flexible structures, wheel jitter, slosh.
+- Total-dose degradation of cells and electronics; latch-up.
+- Space-weather variability (drag, magnetic storms).
+- Doppler, ranging, multipath, ground antenna slew limits.
+- Payload pointing requirements: "science" is daylight imaging time and data volume.
+- Cislunar configuration: needs thrusters and propellant for momentum management (ARCHITECTURE §10). Not implemented; the schema refuses it.

@@ -360,6 +360,13 @@ class Gps(Device):
                                       *np.round(v_P * 1000).astype(np.int32)))
 
 
+# ----------------------------------------------------------------------------- radiation environment
+def seu_event(region: int, byte_offset: int, bit: int) -> DeviceFrame:
+    """A single-event upset is a physical event at the OBC: one bit of RAM flips.
+    The FSW-side SimHub applies it to a registered memory region (no software path)."""
+    return DeviceFrame(struct.pack("<HIB", region, byte_offset, bit))
+
+
 # ----------------------------------------------------------------------------- payload
 class Payload(Device):
     """Imager: produces science data volume while powered and the ground below is sunlit."""
@@ -409,7 +416,10 @@ class Actuators:
             bits = struct.unpack("<H", actuators[Dev.SWITCHES][:2])[0]
             for k, b in SWITCH_BITS.items():
                 self.switches[k] = bool(bits >> b & 1)
-        # hardware faults override commands
+        self.enforce_faults()
+
+    def enforce_faults(self):
+        """Hardware faults override commands whether or not the OBC is running (called every tick)."""
         for k in range(self.n_rw):
             if self.faults.get(f"rw_failed{k}", False):
                 self.rw_torque[k] = 0.0

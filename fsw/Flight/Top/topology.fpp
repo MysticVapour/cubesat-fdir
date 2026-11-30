@@ -105,6 +105,7 @@ module Flight {
       modeMgr.adcsStatus -> adcs.statusGet
       limitMon.tlmGet -> CdhCore.tlmSend.TlmGet
       limitMon.seqRun -> cmdSeq.seqRunIn
+      cmdSeq.seqDone -> limitMon.seqDone
     }
 
     connections Watchdog {

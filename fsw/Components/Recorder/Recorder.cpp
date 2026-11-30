@@ -59,7 +59,9 @@ void Recorder::tlmIn_handler(FwIndexType, Fw::ComBuffer& data, U32 context) {
         m_rt++;
         m_budget--;
     }
-    store(data);
+    if (this->getTime().getSeconds() % HK_DECIM_S == 0) {
+        store(data);
+    }
 }
 
 void Recorder::evtIn_handler(FwIndexType, Fw::ComBuffer& data, U32 context) {

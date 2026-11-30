@@ -27,6 +27,9 @@ void LimitMonitor::setSafeSequence(const char* path) {
     m_seq[sizeof(m_seq) - 1] = 0;
 }
 void LimitMonitor::modeIn_handler(FwIndexType, const Sim::Mode& mode) { m_mode = mode; }
+void LimitMonitor::seqDone_handler(FwIndexType, FwOpcodeType, U32, const Fw::CmdResponse& response) {
+    this->log_ACTIVITY_HI_SafeSequenceDone(response);
+}
 void LimitMonitor::LIMIT_ENABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 idx, bool enable) {
     if (idx >= m_n) {
         this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
@@ -70,7 +73,9 @@ void LimitMonitor::run_handler(FwIndexType, U32) {
         if (v < e.lo || v > e.hi) {
             if (e.count < 0xFFFF) e.count++;
             mask |= (1U << k);
-            if (e.count == e.persist) {
+            if (e.count == e.persist && e.action == A_EVENT) {
+                this->log_WARNING_LO_LimitYellow(k, e.chan, v, e.lo, e.hi);
+            } else if (e.count == e.persist) {
                 this->log_WARNING_HI_LimitViolation(k, e.chan, v, e.lo, e.hi);
                 if (e.action == A_SAFE && m_mode != Sim::Mode::SAFE && m_holdoff == 0) {
                     Fw::String f(m_seq);

@@ -25,6 +25,7 @@ class LimitMonitor final : public LimitMonitorComponentBase {
   private:
     void run_handler(FwIndexType portNum, U32 context) override;
     void modeIn_handler(FwIndexType portNum, const Sim::Mode& mode) override;
+    void seqDone_handler(FwIndexType portNum, FwOpcodeType opCode, U32 cmdSeq, const Fw::CmdResponse& response) override;
     void LIMIT_ENABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 idx, bool enable) override;
     void LIMITS_ENABLE_ALL_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, bool enable) override;
     Entry m_e[MAX_ENTRIES];

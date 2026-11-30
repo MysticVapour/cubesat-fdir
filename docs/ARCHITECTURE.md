@@ -1,6 +1,6 @@
 # Architecture — CubeSat FDIR testbed
 
-Status: **draft for review** (2026-11-29). Nothing described here is built yet. Where a design choice depends on something not yet verified, it is marked **[verify]** and listed under Risks.
+Status: **as built at the end of Phase 0** (2026-11-30). This was first written as a plan. The **[verify]** items have been resolved, and the notes marked *As built* record where reality differed.
 
 ## 0. Plain-language glossary (terms used below)
 
@@ -69,7 +69,12 @@ Three separately-running pieces, and **only bytes cross between them**:
 Real F Prime runs on wall-clock time with OS threads. That is non-deterministic, so we take control of time:
 
 1. **The sim host owns time.** A `SimTickDriver` F Prime component replaces the Linux timer. Every base tick, the host sends `TICK(t_obc, device_bytes…)` and blocks until FSW replies `DONE(actuator_bytes…, cpu_stats)`. The FSW never reads the wall clock.
-2. **Single-threaded execution inside FSW.** All components run in a deterministic order on one thread, driven by the tick (passive/queued components called from rate groups, or F Prime's baremetal-style sequential task runner). **[verify]** which mechanism F Prime v4.4 supports cleanly; this is the #1 technical risk, so it is milestone M0.2 in the plan.
+2. **Single-threaded execution inside FSW.** *As built:* F Prime v4.4's `ActiveComponentBase` already supports cooperative tasks: it uses a non-blocking state machine when `Os::Task::isCooperative()` is true. `fsw/Os/Coop` supplies three pieces:
+   - a thread-less `Os::Task`;
+   - a sim-time `Os::RawTime`, so framework timing telemetry is deterministic;
+   - a `Scheduler` registered as F Prime's Task/Queue registry, which runs task slices round-robin in registration order until every task-owned queue is empty.
+
+   Stock active components (command dispatcher, event logger, TlmChan, ComQueue, CmdSequencer, …) run **unmodified**. Measured cost is about 45 µs per tick for the lockstep round trip. Two independent 6000-tick runs were byte-identical.
 3. **Rates.** Dynamics integration at 50 Hz (fine enough for wheel dynamics at our torque levels; to be checked by a convergence test). FSW base tick at 10 Hz. Rate groups: **10 Hz** (sensors, attitude control), **1 Hz** (mode manager, limit checks, power, HK telemetry), **0.1 Hz** (thermal control, recorder management). Sensors have their own update rates and sample-and-hold between updates.
 4. **On-board clock ≠ truth clock.** FSW sees `t_obc = t_true + offset + drift·t + jitter`, which ground can correct by command.
 5. **Seeding.** One scenario seed → `numpy.random.SeedSequence` spawns independent child streams per subsystem (each sensor, fault injector, link channel, weather, operator). Adding a new noise source cannot shift the random draws of existing ones.
@@ -82,8 +87,9 @@ This is enforced structurally, not by convention:
 1. **Process boundary.** FSW is a separate binary. Its only input is the socket, and the socket protocol only has message types for device frames (gyro packet, star tracker packet, …), tick, and radio bytes. There is no message type that could carry truth.
 2. **Device layer is the only writer to the socket.** Device models read truth (they must, to produce a measurement) and emit *raw device frames*: integer counts, status flags, timestamps from the device's own clock, exactly like real hardware. The bridge encoder accepts only `DeviceFrame` objects, not Basilisk messages.
 3. **Static check.** A test walks the sim wiring graph and fails if any bridge input subscribes to anything other than a device-model output.
-4. **Taint test.** Perturb a truth quantity that should be unobservable (e.g. true battery charge, with the voltage sensor disabled). FSW output must be bit-identical.
+4. **Replay test** (*as built*, stronger than the planned taint test). Record every byte handed to FSW in a closed-loop run, then feed exactly those bytes to a fresh FSW process with no simulator behind it. All actuator commands and downlinked frames must be identical (`tests/test_information_boundary.py`, passing). FSW behavior is therefore a pure function of its device inputs.
 5. **The ground segment is equally blind.** The operator model only sees decoded downlink packets that survived the link channel, never truth and never FSW memory.
+6. **EGSE tap.** A test-harness copy of FSW telemetry and events (the "umbilical" a satellite has on the ground) feeds the *analysis* log only. It flows FSW → host and is never shown to the ground or operator model.
 
 ## 4. Truth world (Basilisk)
 
@@ -124,7 +130,12 @@ Components (★ = custom, ◆ = stock F Prime used as-is or configured):
 - ◆/★ CCSDS framer and deframer, command authentication-lite (sequence counter + CRC + format checks; rejects malformed or out-of-order commands).
 - ★ Watchdog petting. The hardware watchdog itself lives on the sim side and resets the FSW process if petting stops.
 - ★ `ResourceMonitor`: per-component execution time per tick and static memory footprint, compared to budgets. **Caveat:** timings measured on a desktop CPU are scaled by a fixed factor to a representative CubeSat OBC class. That is a crude approximation and is labeled as one in the ledger.
+- ★ `Recorder`: HK ring and science partition; real-time forwarding and paced playback (see §7).
+- ★ `UplinkGate`: per-APID sequence check (a simplified COP-1 receiver, FARM) that rejects replayed or out-of-order commands. Stock F Prime only *warns* on sequence-count mismatches.
+- ◆ `ComSplitter` ×2: EGSE tap of telemetry and events.
 - Phase 2 only: ★ `Fdir` component(s), which must sit behind the same command-authority rules and fall back to `LimitMonitor` behavior.
+
+*As built:* time-tagged commands are absolute-time CmdSequencer sequences, built on the ground (byte-identical to `fprime-seqgen`), uplinked through stock FileUplink, and started with `CS_RUN`. On-board clock error therefore becomes command-timing error, as on a real mission.
 
 **OBC reset fault:** the sim kills and restarts the FSW process. RAM is lost; the parameter DB and a "non-volatile" recorder partition persist via files. **SEU fault:** a test-build-only port flips a chosen bit in a registered memory region (parameters, controller gains, telemetry buffers). This is a targeted emulation, not a full-memory radiation model, and the ledger says so.
 

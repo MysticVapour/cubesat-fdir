@@ -107,9 +107,11 @@ void Eps::run_handler(FwIndexType, U32) {
     sw.set(true, 0, 2, b);
     this->devWrite_out(0, Sim::DevId::SWITCHES, sw);
 
-    this->tlmWrite_BattVoltage(v);
-    this->tlmWrite_BattCurrent(i);
-    this->tlmWrite_SocEstimate(m_soc);
+    if (epsOk) {   // never publish values that were not measured
+        this->tlmWrite_BattVoltage(v);
+        this->tlmWrite_BattCurrent(i);
+        this->tlmWrite_SocEstimate(m_soc);
+    }
     this->tlmWrite_HeaterOn(m_heater);
     this->tlmWrite_SwitchCmd(bits);
     this->tlmWrite_EpsValid(epsOk);

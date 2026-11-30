@@ -8,6 +8,7 @@ class Recorder final : public RecorderComponentBase {
     static constexpr U32 HK_BYTES = 16u * 1024u * 1024u;      // 16 MiB HK partition
     static constexpr U32 SCI_CAP_BYTES = 48u * 1024u * 1024u;  // science partition (64 MiB total)
     static constexpr U32 SCI_PKT = 480;                        // science packet payload
+    static constexpr U32 HK_DECIM_S = 10;                      // record HK telemetry every 10 s (events: always)
     explicit Recorder(const char* const compName);
     ~Recorder() = default;
   private:

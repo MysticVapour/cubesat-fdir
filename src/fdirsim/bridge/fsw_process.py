@@ -65,7 +65,18 @@ class FswProcess:
             raise RuntimeError(f"FSW protocol {ver} != host {P.PROTOCOL_VERSION}")
         self.boots += 1
 
+    def memory_kb(self) -> dict:
+        """Peak / current resident memory of the flight process (host-side measurement, Linux only)."""
+        try:
+            st = Path(f"/proc/{self.proc.pid}/status").read_text().splitlines()
+            kv = {l.split(":")[0]: l.split(":")[1].strip() for l in st if ":" in l}
+            return {"VmHWM_kB": int(kv["VmHWM"].split()[0]), "VmRSS_kB": int(kv["VmRSS"].split()[0])}
+        except Exception:
+            return {}
+
     def close(self):
+        if self.proc is not None:
+            self.last_memory = self.memory_kb()
         if self.conn is not None:
             try:
                 self.conn.sendall(P.encode_shutdown())
