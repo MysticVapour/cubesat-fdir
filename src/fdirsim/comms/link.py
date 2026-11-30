@@ -233,6 +233,8 @@ class GroundSegment:
         self.up_seq = 0                 # APID 0 (commands); other APIDs in up_seq_apid
         self.up_seq_apid = {}
         self.tt_count = 0
+        self.awaiting: list[dict] = []
+        self.clock_log: list[dict] = []
         self.tc_frame_seq = 0
         self.up_credit = 0.0
         self.uplink_log: list[dict] = []
@@ -383,9 +385,14 @@ class GroundSegment:
                 # received well after the last correction took effect
                 if rec.name.endswith("simHub.TickCount") and ta > self.last_adjust_t + 60:
                     self.clock_pairs.append((ta - self._last_delay(), rec.t - self.epoch_unix))
+                    self.clock_log.append({"t_rx": ta, "t_obc": rec.t - self.epoch_unix, "tick": rec.value})
             elif isinstance(rec, EventRec):
                 self.ground_events.append({"t_visible": tv, "t_obc": rec.t - self.epoch_unix, "name": rec.name,
                                            "severity": rec.severity, "text": rec.text})
+                for w in list(self.awaiting):
+                    if rec.name.endswith(w["event"]) and w["contains"] in rec.text:
+                        self.cmd_queue.append(w["then"])
+                        self.awaiting.remove(w)
                 self._maybe_anomaly(tv, rec)
         self.pending_visible = still
 
@@ -418,7 +425,11 @@ class GroundSegment:
     def _operator(self, t, lock):
         while self.planned and self.planned[0]["t"] <= t:
             c = self.planned.pop(0)
-            self.cmd_queue.append((c["cmd"], tuple(c.get("args", [])), c.get("why", "planned")))
+            if c.get("exec_t") is not None:     # time-tagged: execute on board at sim time exec_t (UTC)
+                self.schedule_timetagged([(self.epoch_unix + c["exec_t"], c["cmd"], tuple(c.get("args", [])))],
+                                         why=c.get("why", "time-tagged"))
+            else:
+                self.cmd_queue.append((c["cmd"], tuple(c.get("args", [])), c.get("why", "planned")))
         # routine commissioning: first contact after boot with the vehicle in SAFE -> NOMINAL
         mode = self.value("modeMgr.Mode")
         if self.auto_commission and not self.commissioned and mode == "SAFE" and self.open_anomaly is None:
@@ -437,10 +448,11 @@ class GroundSegment:
                 a.action = "hold (limits still violated or mode unknown)"
             self.open_anomaly = None
         # clock correlation, at most once per pass: packets only age in on-board queues, so
-        # (t_obc - t_tx) <= offset; the maximum over a pass estimates the offset (bias ~ +0/-1 s)
+        # (t_obc - t_rx) <= offset - latency; the maximum over a pass plus the calibrated minimum
+        # pipeline latency estimates the offset
         p = self.planner.current(t)
         if lock and p is not None and self.adjusted_pass is not p and len(self.clock_pairs) >= 60:
-            off = float(max(o - tt for tt, o in self.clock_pairs))
+            off = float(max(o - tt for tt, o in self.clock_pairs)) + self.cfg_g["tm_latency_cal_s"]
             if abs(off) > 0.2:
                 self.cmd_queue.append(("Flight.simHub.CLOCK_ADJUST", (int(round(-off * 1e6)),), f"clock offset {off:.3f}s"))
                 self.last_adjust_t = t
@@ -458,17 +470,19 @@ class GroundSegment:
                     apid, pkt = args
                     seq = self.up_seq_apid.get(apid, 0)
                     self.up_seq_apid[apid] = (seq + 1) & 0x3FFF
+                    used_seq = seq
                     frame = ccsds.tc_frame(ccsds.space_packet(apid, seq, pkt), self.tc_frame_seq)
                     args = (apid, len(pkt))
                 else:
                     pkt = self.dict.encode_command(name, *args)
+                    used_seq = self.up_seq
                     frame = ccsds.tc_frame(ccsds.space_packet(0, self.up_seq, pkt), self.tc_frame_seq)
                     self.up_seq = (self.up_seq + 1) & 0x3FFF
                 self.tc_frame_seq = (self.tc_frame_seq + 1) & 0xFF
                 self.up_credit -= len(frame)
                 lost = self.rng.random() < fer_from_margin(L.ul_margin_db - self.cfg_c["implementation_margin_db"])
                 self.uplink_log.append({"t": t, "cmd": name, "args": str(args), "why": why, "lost": lost,
-                                        "seq": (self.up_seq - 1) & 0x3FFF})
+                                        "seq": used_seq})
                 if self.open_anomaly is None and self.anomalies and self.anomalies[-1].t_cmd_sent is None \
                         and self.anomalies[-1].action.startswith("SET_MODE"):
                     self.anomalies[-1].t_cmd_sent = t
@@ -482,6 +496,8 @@ class GroundSegment:
             self.up_credit = 0.0
         if L.up and lock:
             for fr in getattr(self, "raw_uplink_queue", []):
+                if callable(fr):                  # builder: assigns sequence numbers at transmit time
+                    fr = fr(self)
                 self.uplink_log.append({"t": t, "cmd": "RAW", "args": fr[:12].hex(), "why": "fault injection",
                                         "lost": False, "seq": -1})
                 self.in_flight_up.append((t + delay, fr))
@@ -510,7 +526,9 @@ class GroundSegment:
         dest = f"seq/tt_{self.tt_count}.bin"
         for pkt in S.file_uplink_packets(data, dest):
             self.cmd_queue.append(("RAW_PKT", (S.PKT_FILE, pkt), f"{why}: file uplink {dest}"))
-        self.cmd_queue.append(("Flight.cmdSeq.CS_RUN", (dest, "NO_BLOCK"), why))
+        # ops practice: start the sequence only after the file's receipt is confirmed in telemetry
+        self.awaiting.append({"event": "FileReceived", "contains": dest,
+                              "then": ("Flight.cmdSeq.CS_RUN", (dest, "NO_BLOCK"), why)})
         return dest
 
     def inject_raw_uplink(self, frame: bytes):
@@ -538,6 +556,8 @@ class GroundSegment:
         if self.uplink_log:
             pd.DataFrame(self.uplink_log).to_parquet(out_dir / "uplink.parquet")
         pd.DataFrame([a.__dict__ for a in self.anomalies]).to_parquet(out_dir / "operator.parquet")
+        if self.clock_log:
+            pd.DataFrame(self.clock_log).to_parquet(out_dir / "clock_corr.parquet")
         g = {k: v for k, v in self.stats.__dict__.items() if not k.startswith("_")}
         g["tlm_channels_seen"] = len(self.tlm_latest)
         import json

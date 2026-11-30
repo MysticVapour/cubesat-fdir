@@ -200,26 +200,25 @@ def rx_fail_rv(sim, f):
 
 def bad_uplink(sim, f, sev):
     """Malformed / out-of-order command at the next contact. params.kind:
-    bad_crc | bad_length | replay (old sequence count) | bad_opcode"""
-    gs = sim.comms
+    bad_crc | bad_length | replay (old sequence count) | bad_opcode.
+    The frame is built at transmit time so its sequence number is in order (except 'replay')."""
     kind = f.spec.params.get("kind", "bad_crc")
-    if kind == "bad_opcode":
-        import struct as _s
-        pkt = _s.pack(">HI", 0, 0x0BADC0DE) + b"\x00"
-        fr = ccsds.tc_frame(ccsds.space_packet(0, gs.up_seq, pkt), gs.tc_frame_seq)
-        gs.up_seq = (gs.up_seq + 1) & 0x3FFF
-    else:
-        pkt = gs.dict.encode_command("Flight.modeMgr.SET_MODE", "SAFE")
+
+    def build(gs):
+        if kind == "bad_opcode":
+            pkt = struct.pack(">HI", 0, 0x0BADC0DE) + b"\x00"
+        else:
+            pkt = gs.dict.encode_command("CdhCore.cmdDisp.CMD_NO_OP")   # must never execute
         seq = (gs.up_seq - 5) & 0x3FFF if kind == "replay" else gs.up_seq
+        if kind != "replay":
+            gs.up_seq = (gs.up_seq + 1) & 0x3FFF
         fr = bytearray(ccsds.tc_frame(ccsds.space_packet(0, seq, pkt), gs.tc_frame_seq))
         if kind == "bad_crc":
             fr[-1] ^= 0xFF
         elif kind == "bad_length":
             fr[3] ^= 0x07
-        fr = bytes(fr)
-        if kind != "replay":
-            gs.up_seq = (gs.up_seq + 1) & 0x3FFF
-    gs.raw_uplink_queue.append(fr)
+        return bytes(fr)
+    sim.comms.raw_uplink_queue.append(build)
     f.detail = kind
 
 

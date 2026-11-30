@@ -32,8 +32,18 @@ EGSE = ["modeMgr.Mode", "adcs.QBN", "adcs.BiasEstDegHr", "adcs.AttUncertDeg", "a
         "recorder.HkOverwrittenBytes", "recorder.LinkUp", "eps.SocEstimate", "simHub.ClockAdjUs"]
 
 
+G_FAULTS = [  # determinism must hold with random faults, intermittency and comms faults active
+    {"id": "gb", "type": "gyro_bias_jump", "onset_s": {"dist": "uniform", "low": 3000, "high": 6000},
+     "severity": {"dist": "lognormal", "median": 50.0, "sigma": 0.5}, "params": {"axis": [0, 0, 1]}},
+    {"id": "stb", "type": "st_blind", "onset_s": 4000, "intermittent": {"on_s": 30, "off_s": 200}, "duration_s": 2000},
+    {"id": "rp", "type": "bad_uplink", "onset_s": 100, "params": {"kind": "replay"}},
+]
+
+
 def _scn(name, **over):
     base = load_yaml("scenarios/nominal_1day.yaml")
+    if over.get("faults", ()) is None:
+        over["faults"] = G_FAULTS
     base.update(name=name, **over)
     return base
 
@@ -50,9 +60,9 @@ SCENARIOS = {
     "e_nominal": _scn("e_nominal", duration_s=86400),
     "e_overload": _scn("e_overload", duration_s=86400,
                        spacecraft_overrides={"comms": {"payload_rate_bps": 2.0e+5}}),
-    "g_a": _scn("g_det", duration_s=3 * 3600),
-    "g_b": _scn("g_det", duration_s=3 * 3600),
-    "g_c": _scn("g_det", duration_s=3 * 3600, seed=8),
+    "g_a": _scn("g_det", duration_s=3 * 3600, faults=None),
+    "g_b": _scn("g_det", duration_s=3 * 3600, faults=None),
+    "g_c": _scn("g_det", duration_s=3 * 3600, seed=8, faults=None),
 }
 
 

@@ -16,6 +16,7 @@ scheduling:
   weather_outage_prob: 0.05     # per pass [ASSUMED]
   station_outage_prob: 0.02     # per pass [ASSUMED]
 ground_processing_delay_s: 2.0  # frame -> decoded telemetry on operator screen [ASSUMED]
+tm_latency_cal_s: 1.30          # minimum FSW sample->downlink latency, calibrated in this testbed's ground testing (TlmChan 1 Hz + aggregator 1 Hz timeout)
 operator:
   # time from anomaly visible on ground -> command queued (lognormal) [ASSUMED]
   staffed_hours_utc: [7, 19]

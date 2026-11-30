@@ -31,7 +31,7 @@ class FswProcess:
     files in `workdir` (the "non-volatile" store: parameter DB, sequences) kept."""
 
     def __init__(self, workdir: Path, binary: Path = FSW_BIN, log_name="fsw.log"):
-        self.workdir = Path(workdir)
+        self.workdir = Path(workdir).resolve()
         self.workdir.mkdir(parents=True, exist_ok=True)
         self.binary = Path(binary)
         self.sock_path = str(self.workdir / "sim.sock")
