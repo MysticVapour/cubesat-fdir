@@ -7,3 +7,5 @@ build-artifacts/
 runs/
 *.parquet
 .DS_Store
+fsw/build-artifacts/
+fsw/**/*.template.*

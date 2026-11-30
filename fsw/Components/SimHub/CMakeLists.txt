@@ -1,0 +1,10 @@
+register_fprime_module(
+  AUTOCODER_INPUTS
+    "${CMAKE_CURRENT_LIST_DIR}/SimHub.fpp"
+  SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/SimHub.cpp"
+  HEADERS
+    "${CMAKE_CURRENT_LIST_DIR}/SimHub.hpp"
+  DEPENDS
+    Os_Coop_Scheduler
+)

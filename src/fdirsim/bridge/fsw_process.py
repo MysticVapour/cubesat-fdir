@@ -1,0 +1,129 @@
+"""Launch and drive the F Prime flight binary in lockstep."""
+from __future__ import annotations
+
+import os
+import socket
+import struct
+import subprocess
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from fdirsim.bridge import protocol as P
+from fdirsim.scenario.schema import REPO_ROOT
+
+FSW_BIN = REPO_ROOT / "fsw" / "build-artifacts" / "Linux" / "Flight" / "bin" / "Flight"
+FSW_DICT = REPO_ROOT / "fsw" / "build-artifacts" / "Linux" / "Flight" / "dict" / "FlightTopologyDictionary.json"
+
+
+@dataclass
+class Done:
+    tick: int
+    actuators: dict[int, bytes] = field(default_factory=dict)
+    radio_frames: list[bytes] = field(default_factory=list)
+    wdog_strokes: int = 0
+    sched: dict | None = None
+
+
+class FswProcess:
+    """One flight computer. `reset()` models an OBC reset: process killed, RAM lost,
+    files in `workdir` (the "non-volatile" store: parameter DB, sequences) kept."""
+
+    def __init__(self, workdir: Path, binary: Path = FSW_BIN, log_name="fsw.log"):
+        self.workdir = Path(workdir)
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        self.binary = Path(binary)
+        self.sock_path = str(self.workdir / "sim.sock")
+        self.log_path = self.workdir / log_name
+        self.proc = None
+        self.conn = None
+        self.task_names: list[str] = []
+        self.boots = 0
+
+    # ------------------------------------------------------------------ lifecycle
+    def start(self, timeout_s=20.0):
+        if not self.binary.exists():
+            raise FileNotFoundError(f"{self.binary} missing: build with `make fsw`")
+        if os.path.exists(self.sock_path):
+            os.unlink(self.sock_path)
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(self.sock_path)
+        srv.listen(1)
+        srv.settimeout(timeout_s)
+        log = open(self.log_path, "ab")
+        self.proc = subprocess.Popen([str(self.binary), "-s", self.sock_path], cwd=self.workdir,
+                                     stdout=log, stderr=subprocess.STDOUT)
+        try:
+            self.conn, _ = srv.accept()
+        finally:
+            srv.close()
+        self.conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 22)
+        self.conn.settimeout(timeout_s)
+        ver, self.task_names = P.decode_hello(self._recv())
+        if ver != P.PROTOCOL_VERSION:
+            raise RuntimeError(f"FSW protocol {ver} != host {P.PROTOCOL_VERSION}")
+        self.boots += 1
+
+    def close(self):
+        if self.conn is not None:
+            try:
+                self.conn.sendall(P.encode_shutdown())
+            except OSError:
+                pass
+            self.conn.close()
+            self.conn = None
+        if self.proc is not None:
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+            self.proc = None
+
+    def kill(self):
+        """Hard reset (watchdog bite / power cycle / OBC reset fault)."""
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
+        if self.proc is not None:
+            self.proc.kill()
+            self.proc.wait()
+            self.proc = None
+
+    @property
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None and self.conn is not None
+
+    # ------------------------------------------------------------------ io
+    def _recv_exact(self, n: int) -> bytes:
+        buf = bytearray()
+        while len(buf) < n:
+            chunk = self.conn.recv(n - len(buf))
+            if not chunk:
+                raise ConnectionError("flight software closed the link")
+            buf += chunk
+        return bytes(buf)
+
+    def _recv(self) -> bytes:
+        (n,) = struct.unpack("<I", self._recv_exact(4))
+        return self._recv_exact(n)
+
+    def tick(self, tick: int, obc_ns: int, items: list[tuple[int, P.DeviceFrame]]) -> Done:
+        self.conn.sendall(P.encode_tick(tick, obc_ns, items))
+        t, raw = P.decode_done(self._recv())
+        assert t == tick, (t, tick)
+        d = Done(tick=t)
+        for dev, data in raw:
+            if dev == P.Dev.RADIO_TX:
+                d.radio_frames.append(data)
+            elif dev == P.Dev.WDOG:
+                d.wdog_strokes = struct.unpack("<I", data)[0]
+            elif dev == P.Dev.SCHED:
+                d.sched = P.decode_sched(data)
+            else:
+                d.actuators[dev] = data
+        return d
+
+
+def wall() -> float:
+    return time.perf_counter()
