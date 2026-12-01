@@ -23,7 +23,7 @@ def f(x, n=2):
         return "n/a"
     if isinstance(x, bool):
         return "yes" if x else "no"
-    if abs(x) >= 1e4 or (abs(x) < 1e-3 and x != 0):
+    if abs(x) >= 1e7 or (abs(x) < 1e-3 and x != 0):
         return f"{x:.{n}e}"
     return f"{x:.{n}f}"
 
@@ -67,7 +67,7 @@ def render() -> str:
       f"{c['detumbled']}/{c['n']} seeds, median {f(c['median_min'], 1)} min (bound {f(c['analytic_lower_bound_min'], 1)} min) | "
       f"{mark(c['detumbled'] == c['n'] and c['min_min'] > c['analytic_lower_bound_min'])} |")
     w(f"| (d1) wheel saturation / desaturation | saturates without dumping at ≈ predicted time; bounded with dumping | "
-      f"saturates at {f(nod['t_first_saturation_s'], 0)} s; with dumping max |H| {f(dmp['max_h_mNms'], 1)} mNms | {mark(d1_ok)} |")
+      f"saturates at {f(nod['t_first_saturation_s'], 0)} s; with dumping max ‖H‖ {f(dmp['max_h_mNms'], 1)} mNms | {mark(d1_ok)} |")
     w(f"| (d2) star tracker outage degrades knowledge as expected | error stays inside the predicted envelope | "
       f"{f(d2['fraction_inside_envelope'] * 100, 1)} % of samples inside; end error {f(d2['knowledge_err_end_of_outage_deg'], 3)}° "
       f"vs envelope {f(d2['envelope_end_deg'], 3)}° | {mark(d2_ok)} |")
@@ -138,7 +138,7 @@ def render() -> str:
     w(f"**d1.** A constant 2×10⁻⁶ N·m disturbance about body y (orbit normal in nadir pointing) builds momentum secularly. "
       f"Predicted dH/dt = {f(d1['predicted_dH_dt_Nms_per_s'], 2)} N·m; predicted time from zero to saturation of the pyramid along y = "
       f"{f(d1['predicted_time_to_saturate_s'], 0)} s.\n")
-    w("| Run | NOMINAL from [s] | measured dH/dt [N·m] | first wheel ≥ 5950 rpm [s] | max |H| [mNms] | p95 |H| [mNms] | limit trips / safe entries |\n|---|---|---|---|---|---|---|")
+    w("| Run | NOMINAL from [s] | measured dH/dt [N·m] | first wheel ≥ 5950 rpm [s] | max ‖H‖ [mNms] | p95 ‖H‖ [mNms] | limit trips / safe entries |\n|---|---|---|---|---|---|---|")
     for k, lab in (("d_wheels_nodump", "dumping disabled (ground cmd)"), ("d_wheels_dump", "dumping enabled")):
         x = d1[k]
         w(f"| {lab} | {f(x['t_nominal_s'], 0)} | {f(x['dH_dt_Nms_per_s'], 2)} | {f(x['t_first_saturation_s'], 0)} | {f(x['max_h_mNms'], 1)} | "
@@ -151,7 +151,7 @@ def render() -> str:
       f"and the momentum is spread unevenly across the four wheels (no null-space management), so the first wheel reaches its "
       f"limit somewhat before the whole pyramid's y-capacity is used. "
       f"Baseline response: {'; '.join(f'{t[0]:.0f} s: ' + t[1] for t in nod['limit_trips'][:3]) or 'none'}. "
-      f"With dumping, |H| stays at or below the {f(dmp['max_h_mNms'], 1)} mNms set by the 3 mNms dump threshold.\n")
+      f"With dumping, ‖H‖ stays at or below the {f(dmp['max_h_mNms'], 1)} mNms set by the 3 mNms dump threshold.\n")
     w(f"**d2.** Star tracker off for 30 min in NOMINAL. Knowledge error before the outage {f(d2['knowledge_err_before_deg_mean'], 4)}°; "
       f"gyro-bias estimation error at outage start {f(d2['bias_est_err_at_outage_degh'], 2)} °/h. "
       f"End-of-outage knowledge error {f(d2['knowledge_err_end_of_outage_deg'], 3)}°; the bias-error drift alone predicts "
@@ -171,9 +171,11 @@ def render() -> str:
           f"{f(x['sci_received_ground_MB'], 1)} MB | {f(x['sci_lost_MB'], 1)} MB | {x['passes_booked']} / {x['passes_with_link']} | "
           f"{x['weather_lost']} / {x['taken_by_others']} / {x['lost_conflict']} | {f(x['mean_pass_min'], 1)} min | {f(x['max_gap_h'], 1)} h | "
           f"{x['frames_ok']} / {x['frames_bad_crc']} / {x['frames_lost_inferred']} |")
-    w("\nDownlink capacity counts the whole link-up time, but HK playback and real-time telemetry share it, so "
-      "science received is below capacity even in the balanced case. In the overload case the 48 MiB science partition "
-      "fills and new data is discarded (the overflow policy), as intended.\n")
+    w("\nDownlink capacity is the link-budget capacity over the whole locked time. Science actually received is lower for "
+      "two reasons: (1) HK playback and real-time telemetry share the link, and (2) the recorder pushes at most 40 packets "
+      "per 0.1 s tick into ComQueue (a fix for a queue-overflow crash, DECISIONS D23), so playback tops out near 1.5 Mbps "
+      "even on a 2 Mbps link. In the overload case the 48 MiB science partition fills and new data is discarded (the "
+      "overflow policy), as intended.\n")
     # ------------------------------------------------------------------ (g)
     w("## (g) Determinism\n")
     w("Same scenario and seed run twice in separate processes and separate FSW instances, with random-onset faults, an intermittent "
@@ -186,6 +188,27 @@ def render() -> str:
       "This adds to `tests/test_fsw_lockstep.py` (FSW byte-identical over 1200 ticks) and the replay test "
       "`tests/test_information_boundary.py`, which feeds recorded device bytes to a fresh FSW and gets identical "
       "actuator commands and downlink frames.\n")
+    if (G / "budgets" / "summary.json").exists():
+        bs = j("budgets/summary.json")
+        cpu = bs["cpu_ms_by_task"]
+        dur = bs["duration_s"]
+        scale = 25.0
+        w("## Flight software CPU and memory budget (measured)\n")
+        w(f"3 h nominal run (`{bs['scenario']}`), host CPU time per cooperative task (thread CPU clock, logged on the host, "
+          f"never in telemetry). Flight estimate = host × {scale:g} (an assumed desktop-to-CubeSat-OBC factor: crude). "
+          "Passive components (ADCS, mode manager, EPS, limit monitor, recorder) run inside their rate group's task.\n")
+        w("| Task | host CPU [ms] | host load [%] | est. flight load [%] |\n|---|---|---|---|")
+        tot = 0.0
+        for k, v in sorted(cpu.items(), key=lambda kv: -kv[1]):
+            tot += v
+            w(f"| {k} | {f(v, 1)} | {f(v / 1e3 / dur * 100, 4)} | {f(v / 1e3 / dur * 100 * scale, 3)} |")
+        w(f"| **total** | {f(tot, 1)} | {f(tot / 1e3 / dur * 100, 4)} | {f(tot / 1e3 / dur * 100 * scale, 3)} |")
+        mem = bs.get("fsw_memory", {})
+        w(f"\nWorst single tick (all tasks): {f(bs['cpu_tick_max_us'], 0)} µs host → ~{f(bs['cpu_tick_max_us'] * scale / 1e3, 1)} ms flight-estimated, "
+          f"against a 100 ms tick. FSW process peak resident memory: {mem.get('VmHWM_kB', 'n/a')} kB "
+          "(resident pages only: the statically allocated 16 MiB HK + science bookkeeping ring counts only as far as it has been "
+          "written, so the worst case once the HK ring is full is ~25 MB; a flight OBC would place the recorder in "
+          "dedicated mass memory).\n")
     w("## (f) Fidelity ledger\n\nSee [`FIDELITY_LEDGER.md`](FIDELITY_LEDGER.md). Its weakest areas, in my judgment, are: (1) almost all "
       "parameters are class-typical assumptions, not one real unit; (2) the thermal model is coarse and its body finish "
       "was chosen to give reasonable temperatures; (3) the operator model is an assumption with no data behind it; "

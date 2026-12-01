@@ -62,6 +62,7 @@ Status: **Phase 0, realism-gate version (2026-11-30).** This file lists every mo
 | SEU | One bit flipped in a registered region: ADCS gains, EPS config, limit table | C | | Targeted emulation, not a full-memory radiation model; no latch-up | implemented |
 | On-board clock | offset 0.35 s + 8 ppm drift; ground-commanded `CLOCK_ADJUST` | C | [ASSUMED] | Linear drift, no temperature dependence | implemented |
 | On-board frames | J2000 ↔ Earth-fixed via GMST + IAU-1976 precession | C | | No nutation (≤ ~17″) or polar motion | implemented |
+| ADCS control | B-dot; sun-safe PD (≈10–14° CSS/albedo-limited); nadir MRP PID with ω×(Iω+H_w) feed-forward and anti-windup; pyramid pseudo-inverse allocation, no null-space management, no wheel reconfiguration | C | gains in `Adcs.hpp` | Wheel drive modeled as pure torque mode (bearing friction is not compensated by the drive electronics) | gate-verified (c, d) |
 | Baseline FDIR | Limit table → stored safe sequence (CmdSequencer); returning to nominal needs a ground command | C+F | Limits in `fsw/Flight/Top/FlightTopology.cpp` | Classical by design; no wheel reconfiguration | implemented |
 
 ## Communications and ground
@@ -69,11 +70,11 @@ Status: **Phase 0, realism-gate version (2026-11-30).** This file lists every mo
 |---|---|---|---|---|---|
 | Packets and frames | CCSDS Space Packets; TM frames (1024 B, FECF), TC frames (CRC) via stock F Prime `Svc.Ccsds`; ground codec in Python | F+C | CCSDS 133.0-B, 132.0-B, 232.0-B | Channel coding not bit-exact: a post-decoding frame-error "waterfall" is used | tested |
 | Uplink validation | TC CRC/length/SCID (stock); per-APID sequence gate (simplified COP-1 FARM, window 64, rejects replays) | F+C | | No retransmission (no full COP-1), no authentication/encryption | tested |
-| Store-and-forward | 16 MiB HK ring (overwrite oldest) + 48 MiB science partition (overflow counted); real-time + playback paced by modem free space | C | [ASSUMED] | **Science content is synthetic filler; only the volume is modeled.** Real-time and played-back HK both go down (duplicates) | gate-verified (e) |
+| Store-and-forward | 16 MiB HK ring (overwrite oldest) + 48 MiB science partition (overflow counted); real-time + playback paced by modem free space | C | [ASSUMED] | **Science content is synthetic filler; only the volume is modeled.** Real-time and played-back HK both go down (duplicates). Playback is capped at about 1.5 Mbps by on-board queue sizing (40 packets per tick, D23). HK is recorded every 10 s | gate-verified (e) |
 | Link budget, adaptive rate | FSPL, antenna pattern (6 dBi, Gaussian lobe), atmosphere ∝ airmass, 0.5 dB scintillation; highest of 0.128–2.048 Mbps with ≥ 3 dB margin | C | [ASSUMED] | No polarization or pointing loss beyond the pattern; no Doppler | gate-verified (e) |
 | Frame loss, bit errors | FER = logistic waterfall of margin; failed frames erased or corrupted (CRC catches them) | C | [ASSUMED] | No burst/fade correlation beyond per-tick scintillation | tested |
 | Contacts and booking | Ground predicts passes by J2-secular propagation (imperfect orbit knowledge); background demand 25 %, single antenna, 6 h lead time, weather 5 % + station outage 2 % per pass | C | [ASSUMED] | Synthetic statistics, not from a real network. Emergency re-booking not modeled | implemented |
-| Ground processing, operator | 2 s processing; lognormal response (median 20 min staffed / 4 h unstaffed, σ 0.8); classical playbook; per-pass clock correlation | C | **[ASSUMED]: no public dataset** | Single operator, no misdiagnosis | implemented |
+| Ground processing, operator | 2 s processing; lognormal response (median 20 min staffed / 4 h unstaffed, σ 0.8); classical playbook; per-pass clock correlation on 10 s TimeMark events (calibrated 0.10 s latency, stale samples rejected) | C | **[ASSUMED]: no public dataset** | Single operator, no misdiagnosis | implemented |
 | Time-tagged commands | Absolute-time sequences built on the ground, uplinked via FileUplink, run by CmdSequencer | F+C | | Executed against the on-board clock, so clock error becomes timing error (intended) | tested (format matches `fprime-seqgen`) |
 
 ## Known gaps (not modeled)

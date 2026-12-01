@@ -1,0 +1,47 @@
+{
+ "scenario": "nominal_1day",
+ "seed": 7,
+ "duration_s": 10800,
+ "truth_sha256": "248a2640b510b86c51dafdeef07007986a72ca6ca757745ed8a256b76001969b",
+ "resets": [],
+ "fsw_boots": 1,
+ "cpu_ms_by_task": {
+  "CdhCore.cmdDisp": 91.203501,
+  "CdhCore.events": 59.309445,
+  "CdhCore.tlmSend": 136.390996,
+  "ComCcsds.aggregator": 200.937667,
+  "ComCcsds.comQueue": 91.842459,
+  "FileHandling.fileDownlink": 59.541901,
+  "FileHandling.fileManager": 56.522631,
+  "FileHandling.fileUplink": 55.344949,
+  "FileHandling.prmDb": 55.242161,
+  "Flight.cmdSeq": 59.096378,
+  "Flight.rg0_1Hz": 52.39919,
+  "Flight.rg10Hz": 558.765852,
+  "Flight.rg1Hz": 183.232261
+ },
+ "cpu_tick_max_us": 606.523,
+ "wall_s": {
+  "world": 20.013008546950005,
+  "fsw": 11.801223153077444,
+  "other": 36.374489294246814
+ },
+ "fsw_memory": {
+  "VmHWM_kB": 8668,
+  "VmRSS_kB": 8668
+ },
+ "git": "bebdf86",
+ "energy_ledger_J": {
+  "solar_available": 223219.9836090655,
+  "shunted": 39361.92136775373,
+  "mppt_loss": 14708.644979304949,
+  "loads": 108947.9901038718,
+  "dcdc_loss": 14856.544105073244,
+  "r0_loss": 1043.3642820631771,
+  "r1_loss": 561.0222126046913,
+  "coulombic_loss": 482.0909737723849,
+  "entropic": -26.849524209305926,
+  "unserved": 0.0,
+  "fade_adjust": 10.51421579363523
+ }
+}
