@@ -21,6 +21,7 @@ class Adcs final : public AdcsComponentBase {
     struct Gains {
         F32 kp_nadir = 0.0015f;   // N m per unit MRP
         F32 kd_nadir = 0.0135f;   // N m s
+        F32 ki_nadir = 1.5e-5f;   // N m per (unit MRP * s)
         F32 k_sun = 0.0002f;      // N m (caps sun-acquisition slew near 1 deg/s)
         F32 kd_sun = 0.010f;      // N m s
         F32 k_bdot = 4.0e5f;      // A m^2 / (T/s)
@@ -78,6 +79,7 @@ class Adcs final : public AdcsComponentBase {
     bool m_dumping;
     double m_pointErr;
     Fsw::V3 m_H;
+    Fsw::V3 m_intSig;
 };
 
 }  // namespace Components

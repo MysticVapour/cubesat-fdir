@@ -200,7 +200,7 @@ class Anomaly:
 class GroundSegment:
     """Radio modem + RF channel + ground stations + operator, as one `comms` object for Simulation."""
 
-    def __init__(self, scenario, sim_seeds, fifo_frames: int = 16, auto_commission: bool = True,
+    def __init__(self, scenario, sim_seeds, fifo_frames: int = 32, auto_commission: bool = True,
                  extra_one_way_delay_s: float = 0.0):
         self.sc = scenario
         craft, ground = resolve_configs(scenario)
@@ -252,6 +252,7 @@ class GroundSegment:
         self.auto_commission = auto_commission and scenario.auto_commission
         self.benign = {"PrmFileReadError", "QueueOverflow", "OpCodeDispatched", "OpCodeCompleted"}
         self.last_adjust_t = -1e9
+        self.clock_correction_enabled = True
         self.adjusted_pass = None
 
     # ------------------------------------------------------------------ helpers
@@ -383,12 +384,13 @@ class GroundSegment:
                     self.tlm_latest[rec.name] = (tv, rec.t, rec.value)
                 # clock correlation: (receive time - light time, on-board timestamp) of real-time packets
                 # received well after the last correction took effect
-                if rec.name.endswith("simHub.TickCount") and ta > self.last_adjust_t + 60:
-                    self.clock_pairs.append((ta - self._last_delay(), rec.t - self.epoch_unix))
-                    self.clock_log.append({"t_rx": ta, "t_obc": rec.t - self.epoch_unix, "tick": rec.value})
+
             elif isinstance(rec, EventRec):
                 self.ground_events.append({"t_visible": tv, "t_obc": rec.t - self.epoch_unix, "name": rec.name,
                                            "severity": rec.severity, "text": rec.text})
+                if rec.name.endswith("simHub.TimeMark") and ta > self.last_adjust_t + 60:
+                    self.clock_pairs.append((ta - self._last_delay(), rec.t - self.epoch_unix))
+                    self.clock_log.append({"t_rx": ta, "t_obc": rec.t - self.epoch_unix, "tick": rec.args[0]})
                 for w in list(self.awaiting):
                     if rec.name.endswith(w["event"]) and w["contains"] in rec.text:
                         self.cmd_queue.append(w["then"])
@@ -408,8 +410,9 @@ class GroundSegment:
     # ------------------------------------------------------------------ operator
     def _maybe_anomaly(self, tv, rec: EventRec):
         sev = rec.severity
-        interesting = sev in ("WARNING_HI", "FATAL") or (rec.name.endswith("ModeChange") and "-> SAFE" in rec.text) \
-            or (rec.name.endswith("ModeChange") and "-> DETUMBLE" in rec.text and "BOOT" not in rec.text)
+        boot = rec.name.endswith("ModeChange") and "BOOT ->" in rec.text      # routine after any (re)boot
+        interesting = not boot and (sev in ("WARNING_HI", "FATAL") or (rec.name.endswith("ModeChange") and
+                                                                      ("-> SAFE" in rec.text or "-> DETUMBLE" in rec.text)))
         if not interesting or rec.name.split(".")[-1] in self.benign:
             return
         if self.open_anomaly is None:
@@ -451,9 +454,12 @@ class GroundSegment:
         # (t_obc - t_rx) <= offset - latency; the maximum over a pass plus the calibrated minimum
         # pipeline latency estimates the offset
         p = self.planner.current(t)
-        if lock and p is not None and self.adjusted_pass is not p and len(self.clock_pairs) >= 60:
-            off = float(max(o - tt for tt, o in self.clock_pairs)) + self.cfg_g["tm_latency_cal_s"]
-            if abs(off) > 0.2:
+        # only samples consistent with the ground's clock model (|o - tt| < 30 s): rejects recorder playback,
+        # which can be minutes to hours old and would otherwise masquerade as a huge clock error
+        fresh = [o - tt for tt, o in self.clock_pairs if abs(o - tt) < 30.0]
+        if lock and p is not None and self.adjusted_pass is not p and len(fresh) >= 5:
+            off = float(max(fresh)) + self.cfg_g["tm_latency_cal_s"]
+            if abs(off) > 0.2 and self.clock_correction_enabled:
                 self.cmd_queue.append(("Flight.simHub.CLOCK_ADJUST", (int(round(-off * 1e6)),), f"clock offset {off:.3f}s"))
                 self.last_adjust_t = t
             self.adjusted_pass = p

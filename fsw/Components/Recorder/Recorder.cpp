@@ -10,6 +10,9 @@ T rd(const U8* p) {
 }
 constexpr U16 PKT_DP = 5;   // F Prime data-product packet type -> APID 5 on the ground
 constexpr U32 PKTS_PER_SLOT = 2;
+// Packets the recorder may push into ComQueue per tick. ComQueue's async queue holds 50 messages and
+// is drained one message per scheduler round, so a burst must stay well below that.
+constexpr U32 MAX_PKTS_PER_TICK = 40;
 }  // namespace
 
 Recorder::Recorder(const char* const compName)
@@ -86,6 +89,7 @@ void Recorder::run_handler(FwIndexType, U32 context) {
     }
     m_link = tx && lock;
     m_budget = m_link ? freeSlots * PKTS_PER_SLOT : 0;
+    if (m_budget > MAX_PKTS_PER_TICK) m_budget = MAX_PKTS_PER_TICK;
     // payload: [seq][u8 imaging][u32 bytes generated since last frame]
     Sim::DevFrame p = this->devRead_out(0, Sim::DevId::PAYLOAD);
     if (p.get_valid() && p.get_age() == 0 && p.get_len() >= 6) {
@@ -111,6 +115,7 @@ void Recorder::run_handler(FwIndexType, U32 context) {
             this->tlmOut_out(0, buf, context);
             m_pb++;
             pb--;
+            m_budget--;
         }
         while (pb > 0 && m_sci > 0) {
             const U32 n = (m_sci < SCI_PKT) ? m_sci : SCI_PKT;
@@ -124,6 +129,7 @@ void Recorder::run_handler(FwIndexType, U32 context) {
             m_sci -= n;
             m_sciDown += n;
             pb--;
+            m_budget--;
         }
         if (m_used < HK_BYTES / 2) m_hkWarned = false;
     }

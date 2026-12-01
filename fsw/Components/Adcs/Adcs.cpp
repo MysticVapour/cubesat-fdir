@@ -26,10 +26,11 @@ const M3 C_SB = rows({-1, 0, 0}, {0, 1, 0}, {0, 0, -1});
 const V3 CSS_N[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 const double INERTIA[3] = {0.121, 0.185, 0.0827};   // nominal knowledge (kg m^2)
 // estimator gains (per star tracker update at 5 Hz)
-constexpr double KQ = 0.1, KB = 0.0025, ST_DT = 0.2;
+constexpr double KQ = 0.1, KB = 0.00025, ST_DT = 0.2;   // bias time constant ~ 13 min (overdamped)
 constexpr double ST_SIGMA_DEG = 0.003;
 constexpr double UNC_GROWTH_DEG_S = 2.0 / 3600.0;    // assumed post-calibration bias uncertainty
 constexpr double UNC_INVALID_DEG = 5.0;
+constexpr double INT_TAU_MAX = 3.0e-4;            // N m, anti-windup clamp
 
 template <typename T>
 T rd(const U8* p) {
@@ -69,7 +70,10 @@ Adcs::Adcs(const char* const compName)
     }
 }
 
-void Adcs::modeIn_handler(FwIndexType, const Sim::Mode& mode) { m_mode = mode; }
+void Adcs::modeIn_handler(FwIndexType, const Sim::Mode& mode) {
+    if (mode != m_mode) m_intSig = V3(0, 0, 0);
+    m_mode = mode;
+}
 
 bool Adcs::statusGet_handler(FwIndexType, F32& rateNormDeg, bool& sunlit, bool& attValid) {
     rateNormDeg = f(norm(m_wGyro - m_bias) / D2R);
@@ -288,7 +292,18 @@ void Adcs::control(double) {
                 const V3 wRN_B = Cbr * V3(0, -n, 0);
                 const V3 wBR = w - wRN_B;
                 const V3 Iw(INERTIA[0] * w.x, INERTIA[1] * w.y, INERTIA[2] * w.z);
-                tau = (-static_cast<double>(m_g.kp_nadir)) * sigc - static_cast<double>(m_g.kd_nadir) * wBR + cross(w, Iw);
+                // integral action rejects constant disturbances -- chiefly wheel bearing friction, which the
+                // torque-mode wheel drive does not compensate -- with anti-windup on the integral torque
+                m_intSig = m_intSig + DT * sigc;
+                V3 ti = (static_cast<double>(m_g.ki_nadir)) * m_intSig;
+                const double tin = norm(ti);
+                if (tin > INT_TAU_MAX) {
+                    m_intSig = (INT_TAU_MAX / tin) * m_intSig;
+                    ti = (INT_TAU_MAX / tin) * ti;
+                }
+                // gyroscopic feed-forward includes the stored wheel momentum: w x (I w + H_wheels)
+                tau = (-static_cast<double>(m_g.kp_nadir)) * sigc - static_cast<double>(m_g.kd_nadir) * wBR - ti +
+                      cross(w, Iw + m_H);
                 m_pointErr = 4.0 * std::atan(norm(sig)) / D2R;
             } else if (m_gyroValid) {
                 tau = (-static_cast<double>(m_g.kd_sun)) * w;   // knowledge lost: hold rates

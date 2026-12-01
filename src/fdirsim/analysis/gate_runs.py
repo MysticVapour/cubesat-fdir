@@ -218,9 +218,12 @@ def analyse_g():
 
 
 def main(keys):
+    resets = {}
     with ProcessPoolExecutor(max_workers=4) as ex:
         for k, s in ex.map(run_one, keys):
             print("done", k, s["resets"], flush=True)
+            resets[k] = s["resets"]
+    (OUT / "run_resets.json").write_text(json.dumps(resets, indent=1))
     craft = load_yaml("configs/spacecraft/6u_baseline.yaml")
     res = {}
     if "d_wheels_nodump" in keys:

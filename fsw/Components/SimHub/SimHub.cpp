@@ -175,7 +175,7 @@ bool SimHub::handleTick(const U8* b, FwSizeType len) {
             m_dev[i].set_age(m_dev[i].get_age() + 1);
         }
     }
-    std::vector<U8> rx;
+    std::vector<std::vector<U8>> rx;   // one entry per received TC frame (CLTU-delimited on a real link)
     FwSizeType off = 18;
     for (U16 k = 0; k < nItems; k++) {
         FW_ASSERT(off + 3 <= len);
@@ -185,7 +185,7 @@ bool SimHub::handleTick(const U8* b, FwSizeType len) {
         off += 3 + l;
         FW_ASSERT(off <= len);
         if (dev == DEV_RADIO_RX) {
-            rx.insert(rx.end(), d, d + l);
+            rx.emplace_back(d, d + l);
         } else if (dev == DEV_RADIO_STATUS) {
             m_radioFree = get<U16>(d);
             Sim::DevFrame& f = m_dev[dev];
@@ -211,18 +211,22 @@ bool SimHub::handleTick(const U8* b, FwSizeType len) {
         }
     }
 
-    // uplink bytes -> frame accumulator
-    if (!rx.empty()) {
-        m_bytesRx += static_cast<U32>(rx.size());
-        Fw::Buffer buf = this->allocate_out(0, static_cast<FwSizeType>(rx.size()));
-        if (buf.getData() != nullptr && buf.getSize() >= rx.size()) {
-            std::memcpy(buf.getData(), rx.data(), rx.size());
-            buf.setSize(static_cast<FwSizeType>(rx.size()));
+    // uplink: each received frame is delivered separately (a corrupted frame cannot desync its neighbours)
+    for (const std::vector<U8>& fr : rx) {
+        m_bytesRx += static_cast<U32>(fr.size());
+        Fw::Buffer buf = this->allocate_out(0, static_cast<FwSizeType>(fr.size()));
+        if (buf.getData() != nullptr && buf.getSize() >= fr.size()) {
+            std::memcpy(buf.getData(), fr.data(), fr.size());
+            buf.setSize(static_cast<FwSizeType>(fr.size()));
             ComCfg::FrameContext ctx;
             this->dataOut_out(0, buf, ctx);
         } else {
-            this->log_WARNING_HI_UplinkAllocFailed(static_cast<U32>(rx.size()));
+            this->log_WARNING_HI_UplinkAllocFailed(static_cast<U32>(fr.size()));
         }
+    }
+    // low-rate time mark for ground clock correlation (events use the highest-priority downlink queue)
+    if (m_tick % 100 == 0) {
+        this->log_ACTIVITY_LO_TimeMark(m_tick);
     }
 
     // radio flow control: modem reported free slots for this tick

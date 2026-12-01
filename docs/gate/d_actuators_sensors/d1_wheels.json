@@ -1,0 +1,42 @@
+{
+ "d_wheels_nodump": {
+  "t_nominal_s": 1332.0,
+  "t_first_saturation_s": 16107.0,
+  "max_rpm": 6001.372829252101,
+  "max_h_mNms": 30.816674756296663,
+  "h_mNms_p95_after_nominal": 29.740195472350038,
+  "dH_dt_Nms_per_s": 1.973678459779275e-06,
+  "limit_trips": [
+   [
+    16072.0,
+    "Limit 5 (chan 0x268513293) violated: 5802.0 not in [-1.0, 5800.0]"
+   ],
+   [
+    16104.0,
+    "Limit 5 (chan 0x268513293) violated: 5875.0 not in [-1.0, 5800.0]"
+   ]
+  ],
+  "safe_entries_t": [
+   9.0,
+   16072.0
+  ],
+  "max_nadir_err_deg_after_sat": 176.5577724053995,
+  "dumping_fraction": 0.9177777777777778
+ },
+ "d_wheels_dump": {
+  "t_nominal_s": 1332.0,
+  "t_first_saturation_s": null,
+  "max_rpm": 885.3294823141401,
+  "max_h_mNms": 3.057525305309,
+  "h_mNms_p95_after_nominal": 2.667618748425967,
+  "dH_dt_Nms_per_s": -1.905704342164077e-08,
+  "limit_trips": [],
+  "safe_entries_t": [
+   9.0
+  ],
+  "max_nadir_err_deg_after_sat": null,
+  "dumping_fraction": 0.9177777777777778
+ },
+ "predicted_time_to_saturate_s": 17320.508075688773,
+ "predicted_dH_dt_Nms_per_s": 2e-06
+}

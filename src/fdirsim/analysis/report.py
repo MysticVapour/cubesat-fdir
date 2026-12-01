@@ -73,6 +73,10 @@ def render() -> str:
       f"vs envelope {f(d2['envelope_end_deg'], 3)}° | {mark(d2_ok)} |")
     w(f"| (e) volume vs capacity consistent, recorder can overflow | balanced case loses nothing; overload case overflows | "
       f"nominal lost {f(en['sci_lost_MB'], 1)} MB; overload lost {f(eo['sci_lost_MB'], 1)} MB | {mark(e_ok)} |")
+    rs = j("run_resets.json")
+    bad = {k: v for k, v in rs.items() if any(r["reason"] != "fault:obc_reset" for r in v)}
+    w(f"| FSW health during gate runs | no unplanned OBC resets / crashes | "
+      f"{'none in ' + str(len(rs)) + ' runs' if not bad else 'RESETS: ' + str(bad)} | {mark(not bad)} |")
     w("| (f) fidelity ledger | every effect, approximation, source, gap | `docs/FIDELITY_LEDGER.md` | for review |")
     w(f"| (g) determinism | same seed bit-identical; different seed differs | same: {f(g['same_seed_identical'])}, "
       f"different: {f(g['different_seed_differs'])} | {mark(g['same_seed_identical'] and g['different_seed_differs'])} |\n")
@@ -139,15 +143,23 @@ def render() -> str:
         x = d1[k]
         w(f"| {lab} | {f(x['t_nominal_s'], 0)} | {f(x['dH_dt_Nms_per_s'], 2)} | {f(x['t_first_saturation_s'], 0)} | {f(x['max_h_mNms'], 1)} | "
           f"{f(x['h_mNms_p95_after_nominal'], 2)} | {len(x['limit_trips'])} / {len(x['safe_entries_t'])} |")
-    w(f"\nWithout dumping the wheels saturate and the baseline limit checker trips "
-      f"({'; '.join(t[1] for t in nod['limit_trips'][:2]) or 'none'}). With dumping, |H| stays bounded "
-      f"(dumping active {f(dmp['dumping_fraction'] * 100, 0)} % of the time).\n")
+    w(f"\nMeasured momentum build-up matches the applied disturbance to "
+      f"{f(abs(nod['dH_dt_Nms_per_s'] / d1['predicted_dH_dt_Nms_per_s'] - 1) * 100, 1)} %. Without dumping the first wheel reaches its "
+      f"speed limit {f(nod['t_first_saturation_s'] - nod['t_nominal_s'], 0)} s after NOMINAL began. The prediction of "
+      f"{f(d1['predicted_time_to_saturate_s'], 0)} s assumes pure y-axis loading from zero momentum; the wheels instead start with "
+      f"~3 mNms from earlier operations (pure y-loading from 3 mNms predicts ~{f((34.64e-3 - 3e-3) / nod['dH_dt_Nms_per_s'], 0)} s), "
+      f"and the momentum is spread unevenly across the four wheels (no null-space management), so the first wheel reaches its "
+      f"limit somewhat before the whole pyramid's y-capacity is used. "
+      f"Baseline response: {'; '.join(f'{t[0]:.0f} s: ' + t[1] for t in nod['limit_trips'][:3]) or 'none'}. "
+      f"With dumping, |H| stays at or below the {f(dmp['max_h_mNms'], 1)} mNms set by the 3 mNms dump threshold.\n")
     w(f"**d2.** Star tracker off for 30 min in NOMINAL. Knowledge error before the outage {f(d2['knowledge_err_before_deg_mean'], 4)}°; "
       f"gyro-bias estimation error at outage start {f(d2['bias_est_err_at_outage_degh'], 2)} °/h. "
       f"End-of-outage knowledge error {f(d2['knowledge_err_end_of_outage_deg'], 3)}°; the bias-error drift alone predicts "
       f"{f(d2['predicted_linear_drift_end_deg'], 3)}°, and the 3σ envelope (bias error + angle random walk + rate random walk) is {f(d2['envelope_end_deg'], 3)}°. "
       f"{f(d2['fraction_inside_envelope'] * 100, 1)} % of samples lie inside the envelope. After reacquisition the error returns to "
-      f"{f(d2['knowledge_err_after_reacq_deg_mean'], 4)}°. The FSW's own uncertainty estimate at the end was {f(d2['att_uncert_reported_end_deg'], 3)}°, "
+      f"{f(d2['knowledge_err_after_reacq_deg_mean'], 4)}° on average over the next 20 min. This is NOT immediate: the tracker came back during a "
+      f"natural Sun-exclusion period that recurs every orbit (seen at the same orbital phase in other runs) and only "
+      f"reacquired ~15 min later, after which the error dropped to the pre-outage level (see plot). The FSW's own uncertainty estimate at the end was {f(d2['att_uncert_reported_end_deg'], 3)}°, "
       "from a fixed 2 °/h growth model, so it is conservative here. ![st](gate/d_actuators_sensors/st_outage.png)\n")
     # ------------------------------------------------------------------ (e)
     w("## (e) Telemetry volume vs downlink capacity\n")

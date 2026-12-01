@@ -49,6 +49,7 @@ module Components {
     telemetry WdogStrokes: U32
     telemetry ClockAdjUs: I64
 
+    event TimeMark(tick: U64) severity activity low format "Time mark at tick {}"
     event SimLinkUp(tick: U64) severity activity high format "Simulation link up at tick {}"
     event UplinkAllocFailed(nbytes: U32) severity warning high format "Could not allocate {} B for uplink data"
   }
