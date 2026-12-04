@@ -75,13 +75,16 @@ class Battery:
         return self.c_cell_ah_bol * max(0.0, 1.0 - fade)
 
     def capacity_ah(self):
-        p_eff = self.p - self.cells_failed
-        return self.faded_cell_ah() * p_eff * self.capacity_scale
+        key = (self.days, self.ah_throughput, self.cells_failed, self.capacity_scale)
+        if getattr(self, "_cap_key", None) != key:
+            self._cap_key = key
+            self._cap = self.faded_cell_ah() * (self.p - self.cells_failed) * self.capacity_scale
+        return self._cap
 
     @property
     def soc(self):
         c = self.capacity_ah()
-        return float(np.clip(self.q_ah / c, 0.0, 1.0)) if c > 0 else 0.0
+        return min(max(self.q_ah / c, 0.0), 1.0) if c > 0 else 0.0
 
     def ocv_cell(self, soc=None, temp_c=None):
         soc = self.soc if soc is None else soc
@@ -112,7 +115,7 @@ class Battery:
         q = self.q_ah if q_ah is None else q_ah
         if c <= 0:
             return 0.0
-        frac = np.clip(q / c, 0, 1)
+        frac = min(max(q / c, 0.0), 1.0)
         return float(self.s * np.interp(frac, self._x, self._eint) * c * 3600.0)
 
     def e_c1(self):
@@ -144,7 +147,7 @@ class Battery:
         r1_loss = (i_a * r1) ** 2 / r1 * dt + 2 * i_a * d0 * tau * (1 - a) + d0 * d0 / r1 * tau / 2 * (1 - a * a)
         self.v_term = self.ocv_pack() + i_a * r0 + 0.5 * (v_rc0 + v_rc1)
         dq = (self.eta_c * i_a if i_a > 0 else i_a) * dt / 3600.0
-        self.q_ah = float(np.clip(self.q_ah + dq, 0.0, c))
+        self.q_ah = min(max(self.q_ah + dq, 0.0), c)
         self.v_rc = v_rc1
         self.ah_throughput += abs(i_a) * dt / 3600.0
         self.days += dt / 86400.0

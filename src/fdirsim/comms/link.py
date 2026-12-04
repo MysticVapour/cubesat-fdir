@@ -262,12 +262,12 @@ class GroundSegment:
             return p, None
         return p, p.station
 
-    def _budget(self, tr, st, acc):
+    def _budget(self, tr, st, acc, st_r_N):
         c, g = self.cfg_c, self.cfg_g
         el = acc.elevation
         rng = acc.slantRange
         # spacecraft antenna gain toward the station (Gaussian main lobe, -10 dBi floor)
-        st_dir_N = np.asarray(st["_r_N"]) - tr.r_N
+        st_dir_N = np.asarray(st_r_N) - tr.r_N
         st_dir_B = tr.dcm_BN @ (st_dir_N / np.linalg.norm(st_dir_N))
         ax = np.array(c["tx_antenna_axis_b"], float)
         off = math.degrees(math.acos(np.clip(st_dir_B @ ax, -1, 1)))
@@ -305,8 +305,8 @@ class GroundSegment:
             acc = self._access[st_name]() if hasattr(self, "_access") else None
             if acc is not None and acc.hasAccess:
                 st = self.stations[st_name]
-                st["_r_N"] = self._station_r_N(st_name)
-                rate, margin, ulm, el, rng = self._budget(tr, st, acc)
+                st_r_N = self._station_r_N(st_name)
+                rate, margin, ulm, el, rng = self._budget(tr, st, acc, st_r_N)
                 L = LinkState(True, el, rng, rate, margin, ulm, st_name)
                 p.link_s += dt
                 p.max_rate = max(p.max_rate, rate)
@@ -346,7 +346,7 @@ class GroundSegment:
         if int(round(t * 10)) % 10 == 0:
             self.link_log.append({"t": t, "up": L.up, "station": L.station, "elev": L.elev_deg, "rate": L.rate_bps,
                                   "margin_db": L.margin_db, "ul_margin_db": L.ul_margin_db, "lock": lock,
-                                  "tx": self.sw_tx, "fifo": len(self.fifo)})
+                                  "tx": self.sw_tx, "fifo": len(self.fifo), "frames_ok": self.stats.frames_ok})
         status = DeviceFrame(struct.pack("<HBBI", free, int(self.sw_tx), int(lock), L.rate_bps if lock else 0))
         return rx_items, status
 

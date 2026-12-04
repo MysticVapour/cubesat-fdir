@@ -265,8 +265,8 @@ class Simulation:
         nadir_b = tr.nadir_B
         row = {"t": t, "rate_deg_s": float(np.degrees(np.linalg.norm(tr.omega_BN_B))),
                "wx": tr.omega_BN_B[0], "wy": tr.omega_BN_B[1], "wz": tr.omega_BN_B[2],
-               "sun_err_deg": float(np.degrees(np.arccos(np.clip(sun_b[1], -1, 1)))),
-               "nadir_err_deg": float(np.degrees(np.arccos(np.clip(nadir_b[2], -1, 1)))),
+               "sun_err_deg": math.degrees(math.acos(min(max(float(sun_b[1]), -1.0), 1.0))),
+               "nadir_err_deg": math.degrees(math.acos(min(max(float(nadir_b[2]), -1.0), 1.0))),
                "shadow": tr.shadow, "soc": self.power.batt.soc, "v_batt": self.power.batt.v_term,
                "i_batt": self.power.batt.i, "uvlo": self.power.uvlo, "obc_on": self.obc_on,
                "p_solar": self.pw_out.p_solar_used, "p_load": self.pw_out.p_loads,

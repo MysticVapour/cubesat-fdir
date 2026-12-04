@@ -24,6 +24,10 @@ from Basilisk.utilities import RigidBodyKinematics as rbk
 from fdirsim.bridge.protocol import Dev, DeviceFrame
 
 D2R = math.pi / 180
+
+
+def _cl(x):
+    return -1.0 if x < -1.0 else (1.0 if x > 1.0 else float(x))
 ARCSEC = D2R / 3600
 
 
@@ -155,15 +159,15 @@ class StarTracker(Device):
         bore_N = tr.dcm_BN.T @ self.bore_B
         r = tr.r_N
         sun = tr.sun_N - r
-        if math.acos(np.clip(bore_N @ sun / np.linalg.norm(sun), -1, 1)) < self.excl["sun"]:
+        if math.acos(_cl(bore_N @ sun / np.linalg.norm(sun))) < self.excl["sun"]:
             return ST_SUN
         e = -r
         rho_e = math.asin(min(1.0, self.r_earth / np.linalg.norm(e)))
-        if math.acos(np.clip(bore_N @ e / np.linalg.norm(e), -1, 1)) - rho_e < self.excl["earth"]:
+        if math.acos(_cl(bore_N @ e / np.linalg.norm(e))) - rho_e < self.excl["earth"]:
             return ST_EARTH
         m = tr.moon_N - r
         rho_m = math.asin(min(1.0, self.r_moon / np.linalg.norm(m)))
-        if math.acos(np.clip(bore_N @ m / np.linalg.norm(m), -1, 1)) - rho_m < self.excl["moon"]:
+        if math.acos(_cl(bore_N @ m / np.linalg.norm(m))) - rho_m < self.excl["moon"]:
             return ST_MOON
         w_cross = tr.omega_BN_B - (tr.omega_BN_B @ self.bore_B) * self.bore_B
         if np.linalg.norm(w_cross) > self.max_rate or np.linalg.norm(tr.omega_BN_B) > 2 * self.max_rate:
@@ -236,7 +240,7 @@ class SunSensors(Device):
             x *= self.faults.get(f"gain{i}", 1.0)
             if self.faults.get(f"failed{i}", False):
                 x = 0.0
-            out.append(int(np.clip(round(x * self.max_c), 0, self.max_c)))
+            out.append(min(max(int(round(x * self.max_c)), 0), self.max_c))
         return self.frame(struct.pack("<6H", *out))
 
 
@@ -306,7 +310,7 @@ class EpsSensors(Device):
             v = (x / fs * 0.5 + 0.5) * self.full
         else:
             v = x / fs * self.full
-        return int(np.clip(round(v + self.noise * self.rng.normal()), 0, self.full))
+        return min(max(int(round(v + self.noise * self.rng.normal())), 0), self.full)
 
     def sample(self, tr):
         if self._dropped():
@@ -334,7 +338,7 @@ class ThermalSensors(Device):
         vals = []
         for n in self.nodes:
             t = tr.temps_c.get(n, 0.0) + self.noise * self.rng.normal() + self.faults.get(f"offset_{n}", 0.0)
-            vals.append(int(np.clip(round(t / self.lsb), -32768, 32767)))
+            vals.append(min(max(int(round(t / self.lsb)), -32768), 32767))
         return self.frame(struct.pack(f"<{len(vals)}h", *vals))
 
 

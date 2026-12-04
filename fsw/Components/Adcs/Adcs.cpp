@@ -216,7 +216,9 @@ void Adcs::estimate() {
     }
     m_unc += UNC_GROWTH_DEG_S * DT;
     if (m_stNew) {
-        if (!m_attValid || m_resetReq) {
+        // without gyro propagation the estimate is frozen while the body turns: a star tracker fix then
+        // resets the attitude directly and must never be fed into the gyro-bias estimate
+        if (!m_attValid || m_resetReq || !m_gyroValid) {
             m_Cbn = m_CbnMeas;
             m_attValid = true;
             m_resetReq = false;

@@ -1,0 +1,16 @@
+{
+ "campaign": "pilot",
+ "label": "baseline",
+ "n_runs": 14,
+ "n_scored": 14,
+ "errors": [
+  "pilot_s1001_twin",
+  "pilot_s1001_single0",
+  "pilot_s1001_single1",
+  "pilot_s1001_single2",
+  "pilot_s1001_single3",
+  "pilot_s1001_multi0",
+  "pilot_s1001_multi1"
+ ],
+ "wall_s": 1793.0929577350616
+}

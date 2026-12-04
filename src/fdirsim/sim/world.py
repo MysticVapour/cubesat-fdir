@@ -350,14 +350,25 @@ class World:
         self.sim.ConfigureStopTime(int(t_ns))
         self.sim.ExecuteSimulation()
         self.t_ns = int(t_ns)
+        self._cache = {}
+
+    def _cached(self, key, fn):
+        c = getattr(self, "_cache", None)
+        if c is None:
+            c = self._cache = {}
+        if key not in c:
+            c[key] = fn()
+        return c[key]
 
     # ---------------------------------------------------------------- truth accessors
     def state(self):
-        s = self.scObject.scStateOutMsg.read()
-        return np.array(s.r_BN_N), np.array(s.v_BN_N), np.array(s.sigma_BN), np.array(s.omega_BN_B)
+        def rd():
+            s = self.scObject.scStateOutMsg.read()
+            return np.array(s.r_BN_N), np.array(s.v_BN_N), np.array(s.sigma_BN), np.array(s.omega_BN_B)
+        return self._cached("state", rd)
 
     def dcm_BN(self):
-        return np.array(rbk.MRP2C(self.state()[2]))
+        return self._cached("dcm", lambda: np.array(rbk.MRP2C(self.state()[2])))
 
     def sun_pos_N(self):
         return np.array(self.sun_msg.read().PositionVector)
@@ -369,7 +380,7 @@ class World:
         return float(self.eclipse.eclipseOutMsgs[0].read().shadowFactor)
 
     def b_field_N(self):
-        return np.array(self.magfield.envOutMsgs[0].read().magField_N)
+        return self._cached("b", lambda: np.array(self.magfield.envOutMsgs[0].read().magField_N))
 
     def density(self) -> float:
         return float(self.atmo.envOutMsgs[0].read().neutralDensity)
