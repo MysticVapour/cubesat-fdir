@@ -96,14 +96,22 @@ def main():
     out_root.mkdir(parents=True, exist_ok=True)
     res_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    done = 0
-    with ProcessPoolExecutor(max_workers=a.workers) as ex:
-        futs = [ex.submit(_run_one, (r, str(out_root))) for r in runs]
-        for f in as_completed(futs):
-            rid, m, status = f.result()
-            done += 1
-            extra = "" if m is None else f"lost={m['lost']} det={m['detected']} resets={m['resets']}"
-            print(f"[{done}/{len(runs)} {time.time() - t0:7.0f}s] {status:6s} {rid} {extra}", flush=True)
+    # one run per worker process (frees Basilisk/pandas memory); retry if a worker dies (e.g. OOM kill)
+    for attempt in range(3):
+        todo = [r for r in runs if not (out_root / r.run_id / "metrics.json").exists()]
+        if not todo:
+            break
+        done = 0
+        try:
+            with ProcessPoolExecutor(max_workers=a.workers, max_tasks_per_child=1) as ex:
+                futs = [ex.submit(_run_one, (r, str(out_root))) for r in todo]
+                for f in as_completed(futs):
+                    rid, m, status = f.result()
+                    done += 1
+                    extra = "" if m is None else f"lost={m['lost']} det={m['detected']} resets={m['resets']}"
+                    print(f"[{done}/{len(todo)} {time.time() - t0:7.0f}s] {status:6s} {rid} {extra}", flush=True)
+        except Exception as e:   # BrokenProcessPool: resume with what is left
+            print(f"pool failure on attempt {attempt}: {e!r}; resuming", flush=True)
     df = assemble(runs, out_root)
     df.to_parquet(res_dir / "runs.parquet")
     errs = [r.run_id for r in runs if (out_root / r.run_id / "error.txt").exists()]

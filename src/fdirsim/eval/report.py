@@ -65,7 +65,7 @@ def summary_rows(df):
     out["iso_comp"], _ = prop(f[det].iso_component_ok)
     dis = f[f.disrupted.astype(bool)]
     out["n_disrupted"] = len(dis)
-    out["recovered"] = wilson(int(dis.recovered.fillna(False).astype(bool).sum()), len(dis))
+    out["recovered"] = wilson(int(dis.recovered.eq(True).sum()), len(dis))
     out["t_recover_h"] = boot(dis.t_recover_s.dropna() / 3600)
     exposure = df.exposure_days.sum()
     k = int(df.false_safe.sum())
@@ -130,7 +130,7 @@ def render(res_dir: Path) -> str:
         kinds = ",".join(sorted(set(g.detect_kind.dropna())))
         td = g.t_detect_s.dropna()
         dis = g.disrupted.astype(bool)
-        rec = g[dis].recovered.fillna(False).astype(bool)
+        rec = g[dis].recovered.eq(True)
         w(f"| {ft} | {cl} | {len(g)} | {int(g.lost.sum())} | {int(g.detected.sum())} | {kinds or '-'} | "
           f"{(td.median() / 60):.1f} | {int(dis.sum())} | {int(rec.sum())} | {100 * g.science_lost_frac.mean():.1f} % |"
           if len(td) else
