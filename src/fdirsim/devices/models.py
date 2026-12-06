@@ -153,7 +153,7 @@ class StarTracker(Device):
         self.reacq = cfg["reacq_s"]
         self.r_earth, self.r_moon = r_earth, r_moon
         self.good_since = None   # time geometry became good
-        self.last_q = None
+        self.last_out = None        # (status, q) of the last frame emitted, for the 'frozen' fault
 
     def geometry_status(self, tr):
         bore_N = tr.dcm_BN.T @ self.bore_B
@@ -199,10 +199,11 @@ class StarTracker(Device):
             q = np.array([ep[1], ep[2], ep[3], ep[0]])
             if q[3] < 0:
                 q = -q
-        if self.faults.get("frozen", False) and self.last_q is not None:
-            q, st = self.last_q, ST_VALID          # stale attitude reported as valid
-        if st == ST_VALID:
-            self.last_q = q
+        # hung tracker: repeats its last emitted output (status and quaternion) with fresh time tags.
+        # If it froze while reporting "no solution", it keeps reporting "no solution" (D26).
+        if self.faults.get("frozen", False) and self.last_out is not None:
+            st, q = self.last_out
+        self.last_out = (st, q)
         qi = np.round(q * 2147483647).astype(np.int64).clip(-2147483647, 2147483647).astype(np.int32)
         t_ms = int(tr.t * 1000) & 0xFFFFFFFF
         return self.frame(struct.pack("<B4iI", st, *qi, t_ms))

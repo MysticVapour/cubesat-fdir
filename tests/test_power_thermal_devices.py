@@ -154,3 +154,27 @@ def test_bridge_rejects_non_device_payloads():
         encode_tick(0, 0, [(1, b"\x00" * 13)])
     with pytest.raises(ValueError):
         encode_tick(0, 0, [(32, DeviceFrame(b"\x00"))])      # actuator id is not an FSW input
+
+
+def test_frozen_star_tracker_repeats_its_last_output():
+    """A hung tracker repeats its last emitted frame (status + quaternion), never a stale 'valid' fix (D26)."""
+    dcm_ok = np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float)
+    dcm_sun = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
+    st = M.StarTracker(CRAFT["adcs"]["star_tracker"], np.random.default_rng(0), 10.0)
+    for k in range(200):                                   # acquire a valid fix
+        f = st.sample(_truth(t=k * 0.2, dcm_BN=dcm_ok))
+    assert f[1] == M.ST_VALID
+    f_sun = st.sample(_truth(t=40.0, dcm_BN=dcm_sun))      # then lose it (Sun in the field of view)
+    assert f_sun[1] == M.ST_SUN
+    st.faults["frozen"] = True                             # freeze while reporting "no solution"
+    for k in range(50):
+        f = st.sample(_truth(t=40.2 + k * 0.2, dcm_BN=dcm_ok))
+        assert f[1] == M.ST_SUN                            # keeps saying "no solution"
+    # freeze while valid: the same quaternion is repeated, flagged valid, while the body rotates
+    st2 = M.StarTracker(CRAFT["adcs"]["star_tracker"], np.random.default_rng(1), 10.0)
+    for k in range(200):
+        f0 = st2.sample(_truth(t=k * 0.2, dcm_BN=dcm_ok))
+    st2.faults["frozen"] = True
+    rot = np.array([[1, 0, 0], [0, 0.98, 0.199], [0, -0.199, 0.98]])
+    f1 = st2.sample(_truth(t=40.2, dcm_BN=rot @ dcm_ok))
+    assert f1[1] == M.ST_VALID and f1[2:18] == f0[2:18]
