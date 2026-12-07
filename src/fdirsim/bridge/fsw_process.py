@@ -30,6 +30,8 @@ class FswProcess:
     """One flight computer. `reset()` models an OBC reset: process killed, RAM lost,
     files in `workdir` (the "non-volatile" store: parameter DB, sequences) kept."""
 
+    HANG_S = 1800.0          # wall-clock seconds a live but silent FSW is waited for before the run errors out
+
     def __init__(self, workdir: Path, binary: Path = FSW_BIN, log_name="fsw.log"):
         self.workdir = Path(workdir).resolve()
         self.workdir.mkdir(parents=True, exist_ok=True)
@@ -108,9 +110,21 @@ class FswProcess:
 
     # ------------------------------------------------------------------ io
     def _recv_exact(self, n: int) -> bytes:
+        # Lockstep has no real-time deadline: a slow or paused host must never look like an on-board
+        # crash (D28). A timeout only means "check the process": a dead process is a crash; a live one
+        # is waited for, up to HANG_S of wall time, after which the run errors out (not scored).
         buf = bytearray()
+        waited = 0.0
         while len(buf) < n:
-            chunk = self.conn.recv(n - len(buf))
+            try:
+                chunk = self.conn.recv(n - len(buf))
+            except socket.timeout:
+                if self.proc is None or self.proc.poll() is not None:
+                    raise ConnectionError("flight software process died") from None
+                waited += self.conn.gettimeout() or 0.0
+                if waited >= self.HANG_S:
+                    raise RuntimeError(f"flight software unresponsive for {waited:.0f} s wall time") from None
+                continue
             if not chunk:
                 raise ConnectionError("flight software closed the link")
             buf += chunk
@@ -121,7 +135,13 @@ class FswProcess:
         return self._recv_exact(n)
 
     def tick(self, tick: int, obc_ns: int, items: list[tuple[int, P.DeviceFrame]]) -> Done:
-        self.conn.sendall(P.encode_tick(tick, obc_ns, items))
+        # blocking send: a dead process fails with EPIPE/ECONNRESET, a slow host only delays (D28)
+        to = self.conn.gettimeout()
+        self.conn.settimeout(None)
+        try:
+            self.conn.sendall(P.encode_tick(tick, obc_ns, items))
+        finally:
+            self.conn.settimeout(to)
         t, raw = P.decode_done(self._recv())
         assert t == tick, (t, tick)
         d = Done(tick=t)

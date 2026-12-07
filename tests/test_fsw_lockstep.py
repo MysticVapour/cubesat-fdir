@@ -26,3 +26,29 @@ def test_modem_backpressure_limits_frames(tmp_path):
 def test_lockstep_overhead_reasonable(tmp_path):
     r = spike.run(3000, tmp_path / "e")
     assert r["us_per_tick"] < 2000, r["us_per_tick"]
+
+
+def test_paused_host_is_not_an_obc_crash(tmp_path):
+    """A stalled FSW process (host load, laptop sleep) is waited for; only a dead one is a crash (D28)."""
+    import os
+    import signal
+    import threading
+
+    from fdirsim.bridge import protocol as P
+    from fdirsim.bridge.fsw_process import FswProcess
+    fsw = FswProcess(tmp_path / "p")
+    fsw.start(timeout_s=0.5)
+    try:
+        st = [(P.Dev.RADIO_STATUS, spike.radio_status(8))]
+        for k in range(1, 20):
+            fsw.tick(k, k * 100_000_000, st)
+        os.kill(fsw.proc.pid, signal.SIGSTOP)                       # stall for 4x the socket timeout
+        threading.Timer(2.0, os.kill, (fsw.proc.pid, signal.SIGCONT)).start()
+        d = fsw.tick(20, 20 * 100_000_000, st)
+        assert d.tick == 20
+        fsw.proc.kill()
+        fsw.proc.wait()
+        with pytest.raises((ConnectionError, OSError)):
+            fsw.tick(21, 21 * 100_000_000, st)
+    finally:
+        fsw.kill()
