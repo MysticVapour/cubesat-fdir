@@ -60,3 +60,69 @@ module Sim {
   array F32x3 = [3] F32
   array F32x4 = [4] F32
 }
+
+# ---------------------------------------------------------------- Phase 2 FDIR
+module Sim {
+  @ Component named by an FDIR declaration
+  enum FdirFault : U8 {
+    NONE = 0
+    REACTION_WHEEL = 1
+    GYRO = 2
+    STAR_TRACKER = 3
+    MAGNETOMETER = 4
+    SUN_SENSOR = 5
+    SOLAR_ARRAY = 6
+    BATTERY = 7
+    HEATER = 8
+    TRANSMITTER = 9
+    COMPUTER_RESET = 10
+    MEMORY = 11
+  }
+
+  @ ADCS self-assessment, evaluated from raw sensor frames only
+  struct AdcsHealth {
+    gyroBad: bool        @< gyro unusable (no data, or stuck output)
+    gyroJumps: U32       @< bias steps found and absorbed
+    stBad: bool          @< star tracker stuck, silent, or inconsistent
+    magBad: bool         @< magnetometer stuck or inconsistent with the field model
+    cssBad: U8           @< bit per sun-sensor head
+    wheelStatus: U8      @< drive-reported failure bits
+    wheelStalled: U8     @< bit per wheel: drag so high the wheel is useless
+    wheelDrag: U8        @< bit per wheel: friction far above nominal
+    virtualGyro: bool    @< rate comes from the dynamics observer
+    attValid: bool
+    attFine: bool        @< attitude known well enough to judge other sensors by it
+    orbitValid: bool
+    sunlit: I8           @< model: 1 sunlit, -1 eclipse, 0 unsure
+    sunCosY: F32         @< model cosine between the Sun and the +Y solar face
+    rateDeg: F32
+    pointErrDeg: F32
+  }
+  port AdcsHealthGet(ref h: AdcsHealth)
+
+  @ Accommodation permits, refreshed every second; they lapse after 5 s without refresh.
+  @ bit 0 gyro substitution, 1 star tracker rejection, 2 magnetometer substitution,
+  @ 3 sun vector substitution, 4 bias step absorption
+  port AdcsPermit(permits: U8, wheelExclude: U8)
+
+  @ FDIR -> mode manager: read state and optionally request SAFE / NOMINAL (reason 6)
+  port ModeCtl(req: Mode, ref current: Mode, ref timeInMode: U32, ref lastReason: U8) -> bool
+
+  @ FDIR -> limit monitor: mask entries already accommodated (only wheel status and gyro validity can be masked)
+  port LimitCtl(inhibit: U32, ref trips: U32, ref violations: U32)
+
+  @ EPS state for FDIR
+  struct EpsHealth {
+    valid: bool
+    volts: F32
+    soc: F32
+    battTemp: F32
+    panelW: F32x3
+    switchCmd: U16
+    switchReadback: U16
+  }
+  port EpsHealthGet(ref h: EpsHealth)
+
+  @ Compare protected memory with its golden copy, restore it, return the number of bytes corrected
+  port Scrub() -> U32
+}

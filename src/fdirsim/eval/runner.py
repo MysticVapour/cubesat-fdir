@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import time
 import traceback
@@ -21,9 +22,10 @@ from pathlib import Path
 import pandas as pd
 
 from fdirsim.eval.campaign import build_campaign
-from fdirsim.scenario.schema import REPO_ROOT
+from fdirsim.scenario.schema import REPO_ROOT, deep_merge
 
-EGSE = ["modeMgr.Mode", "limitMon.Trips", "adcs.PointErrDeg", "eps.SocEstimate", "recorder.SciLostBytes"]
+EGSE = ["modeMgr.Mode", "limitMon.Trips", "adcs.PointErrDeg", "eps.SocEstimate", "recorder.SciLostBytes",
+        "fdir.FaultMask", "fdir.WheelExcluded", "fdir.VirtualGyro", "fdir.Excursion", "fdir.ResumesLeft"]
 
 
 def _run_one(args):
@@ -87,8 +89,20 @@ def main():
     ap.add_argument("--n-seeds", type=int, default=30)
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--limit", type=int, default=None, help="only the first N runs (pilot)")
+    ap.add_argument("--base-seed", type=int, default=1000, help="1000 = development set, 5000 = held-out set")
+    ap.add_argument("--fdir", action="store_true", help="fly with the Phase 2 FDIR enabled")
+    ap.add_argument("--recommission", action="store_true", help="sensitivity: operator re-commissions after reboots")
+    ap.add_argument("--only", default=None, help="regex on 'run_id fault_types' (development subsets)")
     a = ap.parse_args()
-    runs = build_campaign(a.campaign, n_seeds=a.n_seeds)
+    runs = build_campaign(a.campaign, n_seeds=a.n_seeds, base_seed=a.base_seed)
+    for r in runs:
+        if a.fdir:
+            r.scenario["fdir"] = True
+        if a.recommission:
+            r.scenario["ground_overrides"] = deep_merge(r.scenario["ground_overrides"],
+                                                        {"operator": {"recommission_after_reboot": True}})
+    if a.only:
+        runs = [r for r in runs if re.search(a.only, f"{r.run_id} {','.join(r.fault_types)}")]
     if a.limit:
         runs = runs[: a.limit]
     out_root = REPO_ROOT / "runs" / f"{a.campaign}_{a.label}"

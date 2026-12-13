@@ -26,6 +26,7 @@ void ModeManager::go(Sim::Mode m, U8 reason) {
     if (m == Sim::Mode::SAFE) {
         m_safeEntries++;
     }
+    m_lastReason = reason;
     m_mode = m;
     m_t = 0;
     m_lowRate = m_highRate = 0;
@@ -48,6 +49,22 @@ void ModeManager::SET_MODE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, const Sim
     }
     go(mode, R_GROUND);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
+}
+
+// FDIR authority over modes: operations -> SAFE, and SAFE -> NOMINAL. Nothing else; BOOT as request = read only.
+bool ModeManager::fdirCtl_handler(FwIndexType, const Sim::Mode& req, Sim::Mode& current, U32& timeInMode, U8& lastReason) {
+    bool done = false;
+    if (req == Sim::Mode::SAFE && (m_mode == Sim::Mode::NOMINAL || m_mode == Sim::Mode::DOWNLINK)) {
+        go(Sim::Mode::SAFE, R_FDIR);
+        done = true;
+    } else if (req == Sim::Mode::NOMINAL && m_mode == Sim::Mode::SAFE) {
+        go(Sim::Mode::NOMINAL, R_FDIR);
+        done = true;
+    }
+    current = m_mode;
+    timeInMode = m_t;
+    lastReason = m_lastReason;
+    return done;
 }
 
 void ModeManager::PAYLOAD_ENABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, bool enable) {

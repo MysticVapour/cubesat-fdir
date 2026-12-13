@@ -28,7 +28,14 @@ class LimitMonitor final : public LimitMonitorComponentBase {
     void seqDone_handler(FwIndexType portNum, FwOpcodeType opCode, U32 cmdSeq, const Fw::CmdResponse& response) override;
     void LIMIT_ENABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 idx, bool enable) override;
     void LIMITS_ENABLE_ALL_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, bool enable) override;
+    void fdirCtl_handler(FwIndexType portNum, U32 inhibit, U32& trips, U32& violations) override;
+    U32 scrub_handler(FwIndexType portNum) override;
+    static constexpr U32 INHIBIT_ALLOWED = (1U << 7) | (1U << 9);   // wheel status, gyro validity: nothing else
     Entry m_e[MAX_ENTRIES];
+    Entry m_gold[MAX_ENTRIES];
+    U32 m_inhibit = 0;
+    U32 m_inhibitAge = 0;
+    U32 m_mask = 0;
     U8 m_n;
     Sim::Mode m_mode;
     U32 m_trips;

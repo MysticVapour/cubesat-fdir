@@ -25,6 +25,7 @@ namespace Flight_cmdSeq { enum { WARN = 3, FATAL = 5 }; }
 namespace Flight {
 struct TopologyState {
     const char* socketPath;
+    bool fdirEnabled = false;
     CdhCore::SubtopologyState cdhCore;
     ComCcsds::SubtopologyState comCcsds;
     FileHandling::SubtopologyState fileHandling;

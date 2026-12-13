@@ -10,6 +10,10 @@ module Components {
     sync input port run: Svc.Sched
     sync input port modeIn: Sim.ModeSet
     sync input port statusGet: Sim.AdcsStatus
+    @ FDIR interface: self-assessment out, permits in, memory scrub
+    sync input port healthGet: Sim.AdcsHealthGet
+    sync input port permitIn: Sim.AdcsPermit
+    sync input port scrub: Sim.Scrub
     output port devRead: Sim.DevRead
     output port devWrite: Sim.DevWrite
 

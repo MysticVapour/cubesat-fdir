@@ -16,8 +16,9 @@ from fdirsim.scenario.schema import Scenario
 pytestmark = pytest.mark.fsw
 
 
-def test_fsw_outputs_are_a_pure_function_of_device_bytes(tmp_path):
-    sc = Scenario.model_validate({"name": "replay", "seed": 3, "epoch_utc": "2026-11-29T00:00:00Z", "duration_s": 300,
+@pytest.mark.parametrize("fdir", [False, True])
+def test_fsw_outputs_are_a_pure_function_of_device_bytes(tmp_path, fdir):
+    sc = Scenario.model_validate({"name": "replay", "fdir": fdir, "seed": 3, "epoch_utc": "2026-11-29T00:00:00Z", "duration_s": 300,
                                   "orbit": {"kind": "sso", "altitude_km": 550},
                                   "initial": {"random_rate_deg_s": 4.0}})
     sim = Simulation(sc, tmp_path / "live")
@@ -25,7 +26,7 @@ def test_fsw_outputs_are_a_pure_function_of_device_bytes(tmp_path):
     sim.run()
     assert len(sim.output_log) > 2500
     # replay into a fresh FSW (same "non-volatile" files: stored sequences)
-    fsw = FswProcess(tmp_path / "replay" / "obc")
+    fsw = FswProcess(tmp_path / "replay" / "obc", fdir=fdir)
     (fsw.workdir / "seq").mkdir(parents=True, exist_ok=True)
     for f in SEQ_DIR.glob("*.bin"):
         (fsw.workdir / "seq" / f.name).write_bytes(f.read_bytes())

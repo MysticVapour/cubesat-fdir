@@ -21,6 +21,7 @@ void LimitMonitor::addEntry(U32 chan, U8 type, F32 lo, F32 hi, U16 persist, U8 m
     e.action = action;
     e.enabled = true;
     e.count = 0;
+    m_gold[m_n - 1] = e;
 }
 void LimitMonitor::setSafeSequence(const char* path) {
     std::strncpy(m_seq, path, sizeof(m_seq) - 1);
@@ -36,23 +37,47 @@ void LimitMonitor::LIMIT_ENABLE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 i
         return;
     }
     m_e[idx].enabled = enable;
+    m_gold[idx].enabled = enable;
     m_e[idx].count = 0;
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 void LimitMonitor::LIMITS_ENABLE_ALL_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, bool enable) {
     for (U8 i = 0; i < m_n; i++) {
         m_e[i].enabled = enable;
+        m_gold[i].enabled = enable;
         m_e[i].count = 0;
     }
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
+void LimitMonitor::fdirCtl_handler(FwIndexType, U32 inhibit, U32& trips, U32& violations) {
+    m_inhibit = inhibit & INHIBIT_ALLOWED;
+    m_inhibitAge = 0;
+    trips = m_trips;
+    violations = m_mask;
+}
+U32 LimitMonitor::scrub_handler(FwIndexType) {
+    U32 n = 0;
+    for (U8 i = 0; i < m_n; i++) {
+        Entry& e = m_e[i];
+        const Entry& g = m_gold[i];
+        // the persistence counter is live data; everything else is configuration
+        if (e.chan != g.chan || e.type != g.type || e.lo != g.lo || e.hi != g.hi || e.persist != g.persist ||
+            e.modeMask != g.modeMask || e.action != g.action ||
+            *reinterpret_cast<const U8*>(&e.enabled) != *reinterpret_cast<const U8*>(&g.enabled)) {
+            e = g;
+            n++;
+        }
+    }
+    return n;
+}
 void LimitMonitor::run_handler(FwIndexType, U32) {
+    if (m_inhibit != 0 && ++m_inhibitAge > 5) m_inhibit = 0;   // supervisor silent: all limits live again
     if (m_holdoff > 0) m_holdoff--;
     U32 mask = 0;
     const U8 modeBit = static_cast<U8>(1U << static_cast<U8>(m_mode.e));
     for (U8 k = 0; k < m_n; k++) {
         Entry& e = m_e[k];
-        if (!e.enabled || !(e.modeMask & modeBit)) {
+        if (!e.enabled || !(e.modeMask & modeBit) || ((m_inhibit >> k) & 1)) {
             e.count = 0;
             continue;
         }
@@ -91,6 +116,7 @@ void LimitMonitor::run_handler(FwIndexType, U32) {
             e.count = 0;
         }
     }
+    m_mask = mask;
     this->tlmWrite_Trips(m_trips);
     this->tlmWrite_LastTrip(m_last);
     this->tlmWrite_ViolationMask(mask);

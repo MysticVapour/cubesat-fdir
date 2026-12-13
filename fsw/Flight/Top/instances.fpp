@@ -28,4 +28,5 @@ module Flight {
   instance evtSplit: Svc.ComSplitter base id 0x10018000
   instance recorder: Components.Recorder base id 0x10019000
   instance uplinkGate: Components.UplinkGate base id 0x1001A000
+  instance fdir: Components.Fdir base id 0x1001B000
 }

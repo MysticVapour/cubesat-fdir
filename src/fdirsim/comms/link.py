@@ -240,6 +240,7 @@ class GroundSegment:
         self.uplink_log: list[dict] = []
         # operator
         self.auto_commission = auto_commission
+        self.saw_ops = False
         self.commissioned = False
         self.anomalies: list[Anomaly] = []
         self.open_anomaly: Anomaly | None = None
@@ -438,6 +439,13 @@ class GroundSegment:
         if self.auto_commission and not self.commissioned and mode == "SAFE" and self.open_anomaly is None:
             self.cmd_queue.append(("Flight.modeMgr.SET_MODE", ("NOMINAL",), "commissioning"))
             self.commissioned = True
+        # sensitivity study only (default off): an operator who notices an unplanned reboot that left the
+        # vehicle in SAFE without any alarm, and re-commands NOMINAL after the usual response delay
+        if self.cfg_g["operator"].get("recommission_after_reboot", False) and self.commissioned:
+            if mode == "SAFE" and self.open_anomaly is None and self.saw_ops and lock:
+                self._maybe_anomaly(t, EventRec(name="ops.SafeWithoutAlarm", t=self.epoch_unix + t, severity="WARNING_HI",
+                                                text="vehicle found in SAFE", args=[]))
+            self.saw_ops = self.saw_ops and mode != "SAFE" or mode in ("NOMINAL", "DOWNLINK")
         a = self.open_anomaly
         if a is not None and a.t_decision is not None and t >= a.t_decision and not a.action:
             # classical playbook: if in SAFE and no red limit currently violated, return to NOMINAL

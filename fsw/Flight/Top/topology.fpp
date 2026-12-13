@@ -26,6 +26,7 @@ module Flight {
     instance evtSplit
     instance recorder
     instance uplinkGate
+    instance fdir
 
     command connections instance CdhCore.cmdDisp
     event connections instance CdhCore.events
@@ -74,6 +75,7 @@ module Flight {
       rateGroupDriver.CycleOut[Ports_RateGroups.rg10Hz] -> rg10Hz.CycleIn
       rg10Hz.RateGroupMemberOut[0] -> adcs.run
       rg10Hz.RateGroupMemberOut[1] -> recorder.run
+      rg10Hz.RateGroupMemberOut[2] -> fdir.run   # decimates to 1 Hz; runs before the limit monitor
 
       rateGroupDriver.CycleOut[Ports_RateGroups.rg1Hz] -> rg1Hz.CycleIn
       rg1Hz.RateGroupMemberOut[0] -> CdhCore.cmdDisp.run
@@ -106,6 +108,17 @@ module Flight {
       limitMon.tlmGet -> CdhCore.tlmSend.TlmGet
       limitMon.seqRun -> cmdSeq.seqRunIn
       cmdSeq.seqDone -> limitMon.seqDone
+    }
+
+    connections Fdir {
+      fdir.adcsHealth -> adcs.healthGet
+      fdir.adcsPermit -> adcs.permitIn
+      fdir.epsHealth -> eps.healthGet
+      fdir.modeCtl -> modeMgr.fdirCtl
+      fdir.limitCtl -> limitMon.fdirCtl
+      fdir.scrub[0] -> adcs.scrub
+      fdir.scrub[1] -> eps.scrub
+      fdir.scrub[2] -> limitMon.scrub
     }
 
     connections Watchdog {

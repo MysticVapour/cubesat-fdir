@@ -6,6 +6,8 @@ module Components {
 
     sync input port run: Svc.Sched
     sync input port loadReq: Sim.LoadRequest
+    sync input port healthGet: Sim.EpsHealthGet
+    sync input port scrub: Sim.Scrub
     output port devRead: Sim.DevRead
     output port devWrite: Sim.DevWrite
 

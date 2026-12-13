@@ -12,6 +12,8 @@ module Components {
     output port tlmGet: Fw.TlmGet
     output port seqRun: Svc.CmdSeqIn
     sync input port seqDone: Fw.CmdResponse
+    sync input port fdirCtl: Sim.LimitCtl
+    sync input port scrub: Sim.Scrub
 
     time get port timeCaller
     telemetry port tlmOut

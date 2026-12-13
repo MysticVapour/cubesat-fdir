@@ -117,6 +117,7 @@ class Scenario(Strict):
     initial: Initial = Initial()
     rates: Rates = Rates()
     fsw: Literal["fprime", "none"] = "fprime"
+    fdir: bool = False                         # Phase 2 FDIR supervisor; False = baseline
     faults: list[FaultSpec] = []
     # ground-planned commands (test procedures / ops plans): queued for uplink at time t
     ground_commands: list[dict[str, Any]] = []

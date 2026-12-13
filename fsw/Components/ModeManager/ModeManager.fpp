@@ -10,6 +10,7 @@ module Components {
     output port loadReq: Sim.LoadRequest
     output port adcsStatus: Sim.AdcsStatus
     output port devRead: Sim.DevRead
+    sync input port fdirCtl: Sim.ModeCtl
 
     time get port timeCaller
     telemetry port tlmOut

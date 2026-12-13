@@ -77,7 +77,7 @@ class Simulation:
         self.wdog_timeout = obc["watchdog_timeout_s"]
         self.epoch_unix = self.world.epoch.timestamp()
         self.obc_dir = self.out / "obc"
-        self.fsw = FswProcess(self.obc_dir) if self.use_fsw else None
+        self.fsw = FswProcess(self.obc_dir, fdir=scenario.fdir) if self.use_fsw else None
         self.egse_channels = set(egse_channels or [])
         # state
         self.obc_on = False

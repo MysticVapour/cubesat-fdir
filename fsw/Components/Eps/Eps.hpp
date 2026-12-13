@@ -24,7 +24,11 @@ class Eps final : public EpsComponentBase {
     void loadReq_handler(FwIndexType portNum, bool payload, bool tx, bool starTracker) override;
     void HEATER_MODE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 mode) override;
     void SOC_SET_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, F32 soc) override;
+    void healthGet_handler(FwIndexType portNum, Sim::EpsHealth& h) override;
+    U32 scrub_handler(FwIndexType portNum) override;
     Config m_c;
+    Config m_cGold;          // golden copy (no command changes this block)
+    Sim::EpsHealth m_h;
     bool m_reqPayload, m_reqTx, m_reqSt;
     U8 m_heaterMode;
     bool m_heater;

@@ -1,37 +1,13 @@
 #include "Components/Adcs/Adcs.hpp"
+#include "Components/Adcs/AdcsParams.hpp"
 #include <cstring>
 
 using namespace Fsw;
 
 namespace Components {
 
+using namespace AdcsP;
 namespace {
-constexpr double DT = 0.1;                        // 10 Hz
-constexpr double GYRO_LSB = 0.005 * D2R;          // rad/s per count (device ICD)
-constexpr double MAG_LSB = 13e-9;                 // T per count
-constexpr double RW_RPM_LSB = 1.0;
-constexpr double RW_JS = 0.015 / (6000.0 * 2 * PI / 60.0);  // kg m^2, from max momentum / max speed
-constexpr double RW_UMAX = 0.004;
-constexpr double MTQ_MAX = 0.2;
-constexpr double MU = 3.986004418e14;
-constexpr double W_EARTH = 7.2921150e-5;
-// pyramid wheel axes (body), columns of G
-const V3 G[4] = {{0.5773502691896258, 0.5773502691896258, 0.5773502691896258},
-                 {-0.5773502691896258, 0.5773502691896258, 0.5773502691896258},
-                 {-0.5773502691896258, -0.5773502691896258, 0.5773502691896258},
-                 {0.5773502691896258, -0.5773502691896258, 0.5773502691896258}};
-// star tracker mounting (C_SB rows): boresight -z_B
-const M3 C_SB = rows({-1, 0, 0}, {0, 1, 0}, {0, 0, -1});
-// CSS head normals: +x -x +y -y +z -z
-const V3 CSS_N[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-const double INERTIA[3] = {0.121, 0.185, 0.0827};   // nominal knowledge (kg m^2)
-// estimator gains (per star tracker update at 5 Hz)
-constexpr double KQ = 0.1, KB = 0.00025, ST_DT = 0.2;   // bias time constant ~ 13 min (overdamped)
-constexpr double ST_SIGMA_DEG = 0.003;
-constexpr double UNC_GROWTH_DEG_S = 2.0 / 3600.0;    // assumed post-calibration bias uncertainty
-constexpr double UNC_INVALID_DEG = 5.0;
-constexpr double INT_TAU_MAX = 3.0e-4;            // N m, anti-windup clamp
-
 template <typename T>
 T rd(const U8* p) {
     T x;
@@ -89,6 +65,7 @@ void Adcs::SET_GAIN_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 idx, F32 valu
         return;
     }
     *g[idx] = value;
+    m_gGold = m_g;   // a commanded change is the new golden copy
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 
@@ -101,8 +78,18 @@ void Adcs::run_handler(FwIndexType, U32) {
     const Fw::Time now = this->getTime();
     const double t = now.getSeconds() + now.getUSeconds() * 1e-6;
     m_tick++;
+    if (m_permits != 0 && ++m_permitAge > 50) {   // supervisor silent for 5 s: fall back to the baseline
+        m_permits = 0;
+        m_wheelExcl = 0;
+    }
     readSensors(t);
-    estimate();
+    if (fdirOn()) {
+        fdiStep(t);
+        fdiEstimate(t);
+    } else {
+        m_virtual = false;
+        estimate();
+    }
     control(t);
     writeActuators();
     if (m_tick % 10 == 0) {
@@ -115,9 +102,11 @@ void Adcs::readSensors(double t) {
     Sim::DevFrame g = this->devRead_out(0, Sim::DevId::GYRO);
     if (g.get_valid() && g.get_age() == 0 && g.get_len() >= 14 && (g.get_data()[1] & 1)) {
         const U8* d = &g.get_data()[0];
-        m_wGyro = V3(rd<I32>(d + 2), rd<I32>(d + 6), rd<I32>(d + 10)) * GYRO_LSB;
+        const I32 gc[3] = {rd<I32>(d + 2), rd<I32>(d + 6), rd<I32>(d + 10)};
+        m_wGyro = V3(gc[0], gc[1], gc[2]) * GYRO_LSB;
         m_gyroValid = true;
         m_gyroStale = 0;
+        fdiGyroFrame(gc);
     } else {
         m_gyroStale++;
         if (m_gyroStale == 3) {
@@ -127,6 +116,7 @@ void Adcs::readSensors(double t) {
             m_gyroValid = false;
         }
     }
+    m_gyroDev = m_gyroValid;
     // ---- star tracker (5 Hz)
     m_stNew = false;
     Sim::DevFrame s = this->devRead_out(0, Sim::DevId::STAR_TRACKER);
@@ -139,7 +129,10 @@ void Adcs::readSensors(double t) {
             this->log_WARNING_LO_StLost(st);
         }
         m_stStatus = st;
-        if (st == 1) {
+        const I32 qc[4] = {rd<I32>(d + 2), rd<I32>(d + 6), rd<I32>(d + 10), rd<I32>(d + 14)};
+        m_stSilent = 0;
+        const bool usable = st == 1 && (fdiStFrame(qc) || !permit(P_ST));
+        if (usable) {
             Q q;
             q.x = rd<I32>(d + 2) / 2147483647.0;
             q.y = rd<I32>(d + 6) / 2147483647.0;
@@ -154,6 +147,7 @@ void Adcs::readSensors(double t) {
             this->log_WARNING_LO_StLost(0);
         }
         m_stStatus = 0;   // no frames at all (unpowered / failed)
+        m_stSilent++;
     }
     // ---- sun sensors
     Sim::DevFrame c = this->devRead_out(0, Sim::DevId::CSS);
@@ -164,6 +158,7 @@ void Adcs::readSensors(double t) {
         V3 sraw(cnt[0] - cnt[1], cnt[2] - cnt[3], cnt[4] - cnt[5]);
         m_sunValid = norm(sraw) > 0.5;
         if (m_sunValid) m_sunB = unit(sraw);
+        fdiCssFrame(cnt, t);
     } else {
         m_sunValid = false;
     }
@@ -177,6 +172,8 @@ void Adcs::readSensors(double t) {
         m_magB = V3(rd<I32>(d), rd<I32>(d + 4), rd<I32>(d + 8)) * MAG_LSB;
         m_magNew = true;
         m_magHave = true;
+        const I32 mc[3] = {rd<I32>(d), rd<I32>(d + 4), rd<I32>(d + 8)};
+        fdiMagFrame(mc);
     }
     // ---- wheels
     Sim::DevFrame w = this->devRead_out(0, Sim::DevId::RW_TACH);
@@ -246,6 +243,10 @@ void Adcs::control(double) {
     // MTQ time-sharing: compute at tick%10==9 (after clean magnetometer sample), apply ticks 0..6
     if (m_magNew) {
         m_mNext = V3(0, 0, 0);
+        // with the magnetometer rejected, momentum management runs on the model field instead
+        if (permit(P_MAG) && m_magBad && m_attValid && m_bModelOk && m_mode != Sim::Mode::DETUMBLE) {
+            m_magB = m_Cbn * m_bModelN;
+        }
         const double b2 = dot(m_magB, m_magB);
         if (m_mode == Sim::Mode::DETUMBLE && m_magPrevValid) {
             const V3 bdot = m_magB - m_magPrev;   // per 1 s
@@ -265,6 +266,10 @@ void Adcs::control(double) {
     if (phase == 0) m_m = m_mNext;
     if (phase >= 7) m_m = V3(0, 0, 0);
 
+    if (permit(P_SUN) && m_cssBad != 0 && m_attValid && m_orbitValid) {   // failed head: model Sun vector
+        m_sunValid = m_sunlit > 0;
+        if (m_sunValid) m_sunB = m_sunModelB;
+    }
     m_pointErr = 180.0;
     switch (m_mode.e) {
         case Sim::Mode::SAFE:
@@ -316,10 +321,8 @@ void Adcs::control(double) {
     }
     // allocation: u = -(3/4) G^T tau  (pyramid pseudo-inverse), uniform scaling on saturation
     double umax = 0;
-    for (int i = 0; i < 4; i++) {
-        m_u[i] = -0.75 * dot(G[i], tau);
-        umax = std::fmax(umax, std::fabs(m_u[i]));
-    }
+    allocateWheels(tau);
+    for (int i = 0; i < 4; i++) umax = std::fmax(umax, std::fabs(m_u[i]));
     if (umax > 0.95 * RW_UMAX) {
         for (int i = 0; i < 4; i++) m_u[i] *= 0.95 * RW_UMAX / umax;
     }
@@ -383,7 +386,7 @@ void Adcs::telemetry(double t) {
     this->tlmWrite_MtqCmdAm2(f3(m_mNext));
     this->tlmWrite_Dumping(m_dumping);
     this->tlmWrite_GpsValid(m_orbitValid);
-    this->tlmWrite_GyroValid(m_gyroValid);
+    this->tlmWrite_GyroValid(m_gyroDev);   // device truth, also while a substitute rate is in use
 }
 
 }  // namespace Components

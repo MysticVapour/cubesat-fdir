@@ -38,6 +38,24 @@ class Adcs final : public AdcsComponentBase {
     void SET_GAIN_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 idx, F32 value) override;
     void RESET_ESTIMATE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) override;
 
+    void healthGet_handler(FwIndexType portNum, Sim::AdcsHealth& h) override;
+    void permitIn_handler(FwIndexType portNum, U8 permits, U8 wheelExclude) override;
+    U32 scrub_handler(FwIndexType portNum) override;
+
+    // ---- FDIR (AdcsFdi.cpp). Detection always uses raw frames; accommodation needs a live permit.
+    enum Permit : U8 { P_GYRO = 1, P_ST = 2, P_MAG = 4, P_SUN = 8, P_JUMP = 16 };
+    bool permit(U8 bit) const { return (m_permits & bit) != 0; }
+    bool fdirOn() const { return m_permits != 0; }
+    void fdiGyroFrame(const I32* counts);
+    bool fdiStFrame(const I32* q);              // true = frame usable
+    void fdiMagFrame(const I32* counts);
+    void fdiCssFrame(const double* heads, double t);
+    void fdiStep(double t);                     // observer, bias-step, wheel, magnetometer checks
+    void fdiEstimate(double t);                 // replaces estimate() while FDIR is enabled
+    bool attFine() const { return m_attValid && !m_virtual && m_unc < 0.6; }
+    void learnDipole(Fsw::V3 w, Fsw::V3 H, bool ok);
+    void allocateWheels(Fsw::V3 tau);
+
     void readSensors(double t);
     void estimate();
     void control(double t);
@@ -80,6 +98,43 @@ class Adcs final : public AdcsComponentBase {
     double m_pointErr;
     Fsw::V3 m_H;
     Fsw::V3 m_intSig;
+
+    // ---- FDIR state
+    Gains m_gGold;              // golden copy for the memory scrub
+    U8 m_permits = 0;
+    U8 m_wheelExcl = 0;
+    U32 m_permitAge = 0;
+    bool m_gyroDev = false;     // device truth: fresh, flagged-good frames are arriving
+    bool m_gyroStuck = false, m_virtual = false;
+    I32 m_gLast[3] = {0, 0, 0};
+    U32 m_gRepeat = 0, m_jumps = 0;
+    Fsw::V3 m_wObs;             // dynamics observer rate (bias-free, body)
+    double m_wheelPrev[4] = {0, 0, 0, 0};
+    bool m_wheelPrevOk = false;
+    static constexpr int NP = 40;
+    Fsw::V3 m_p[NP];            // total body momentum history, 10 Hz
+    U32 m_pN = 0, m_jumpWait = 0;
+    Fsw::V3 m_pBefore;
+    I32 m_qLast[4] = {0, 0, 0, 0};
+    U32 m_qRepeat = 0, m_qFresh = 0, m_stReject = 0, m_stSilent = 0;
+    double m_stUsedT = -1e9;    // last star tracker fix actually used
+    bool m_stStuck = false, m_stInconsistent = false;
+    I32 m_mLast[3] = {0, 0, 0};
+    U32 m_mRepeat = 0, m_magOff = 0, m_magOk = 0;
+    bool m_magBad = false;
+    Fsw::V3 m_bModelN;          // model field, inertial (T)
+    bool m_bModelOk = false;
+    Fsw::V3 m_sunModelB;
+    I8 m_sunlit = 0;
+    U32 m_cssCnt[6] = {0, 0, 0, 0, 0, 0};
+    U8 m_cssBad = 0;
+    double m_loss[4] = {0, 0, 0, 0}, m_turn[4] = {0, 0, 0, 0};
+    U32 m_winN = 0;
+    U8 m_dragCnt[4] = {0, 0, 0, 0};
+    U8 m_wheelStalled = 0, m_wheelDrag = 0;
+    Fsw::V3 m_dipole;                   // learned residual dipole (A m^2)
+    Fsw::V3 m_dipP0, m_dipP1, m_dipGyr, m_dipB, m_dipCmd;
+    U32 m_dipN = 0;
 };
 
 }  // namespace Components

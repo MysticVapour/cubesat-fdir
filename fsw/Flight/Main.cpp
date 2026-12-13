@@ -11,10 +11,13 @@ int main(int argc, char* argv[]) {
     Os::Coop::Scheduler::instance().install();
     Os::init();
     const char* sock = nullptr;
+    bool fdir = false;   // flight-load option: start with the FDIR supervisor enabled
     int opt = 0;
-    while ((opt = getopt(argc, argv, "s:h")) != -1) {
+    while ((opt = getopt(argc, argv, "s:fh")) != -1) {
         if (opt == 's') {
             sock = optarg;
+        } else if (opt == 'f') {
+            fdir = true;
         } else {
             Fw::Logger::log("Usage: %s -s <socket>\n", argv[0]);
             return 1;
@@ -26,6 +29,7 @@ int main(int argc, char* argv[]) {
     }
     Flight::TopologyState state;
     state.socketPath = sock;
+    state.fdirEnabled = fdir;
     Flight::setupTopology(state);
     const U64 ticks = Flight::runLockstep(state);
     Fw::Logger::log("Flight: lockstep ended after %llu ticks\n", static_cast<unsigned long long>(ticks));

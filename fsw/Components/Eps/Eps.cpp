@@ -50,6 +50,17 @@ void Eps::SOC_SET_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, F32 soc) {
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 
+void Eps::healthGet_handler(FwIndexType, Sim::EpsHealth& h) { h = m_h; }
+
+U32 Eps::scrub_handler(FwIndexType) {
+    const U8* a = reinterpret_cast<const U8*>(&m_c);
+    const U8* b = reinterpret_cast<const U8*>(&m_cGold);
+    U32 n = 0;
+    for (FwSizeType i = 0; i < sizeof(Config); i++) n += a[i] != b[i];
+    if (n > 0) m_c = m_cGold;
+    return n;
+}
+
 void Eps::run_handler(FwIndexType, U32) {
     Sim::DevFrame e = this->devRead_out(0, Sim::DevId::EPS);
     Sim::DevFrame t = this->devRead_out(0, Sim::DevId::THERMAL);
@@ -66,6 +77,8 @@ void Eps::run_handler(FwIndexType, U32) {
             psol += pan[k] * v;
         }
         this->tlmWrite_PanelCurrent(pan);
+        m_h.set_panelW(Sim::F32x3({pan[0] * v, pan[1] * v, pan[2] * v}));
+        m_h.set_switchReadback(rd<U16>(d + 10));
         this->tlmWrite_SolarPowerW(psol);
         this->tlmWrite_SwitchReadback(rd<U16>(d + 10));
         // SOC: initialise from rested-voltage estimate, then coulomb-count (1 s steps)
@@ -107,6 +120,11 @@ void Eps::run_handler(FwIndexType, U32) {
     sw.set(true, 0, 2, b);
     this->devWrite_out(0, Sim::DevId::SWITCHES, sw);
 
+    m_h.set_valid(epsOk);
+    m_h.set_volts(v);
+    m_h.set_soc(m_soc);
+    m_h.set_battTemp(tb);
+    m_h.set_switchCmd(bits);
     if (epsOk) {   // never publish values that were not measured
         this->tlmWrite_BattVoltage(v);
         this->tlmWrite_BattCurrent(i);

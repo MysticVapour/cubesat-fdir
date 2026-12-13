@@ -55,6 +55,7 @@ void setupTopology(const TopologyState& state) {
     regCommands();
     configComponents(state);
     configureTopology();
+    fdir.configure(state.fdirEnabled);
     readParameters();
     loadParameters();
     // With the cooperative OSAL, "starting" a task only registers it with the scheduler

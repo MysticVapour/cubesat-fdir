@@ -32,7 +32,8 @@ class FswProcess:
 
     HANG_S = 1800.0          # wall-clock seconds a live but silent FSW is waited for before the run errors out
 
-    def __init__(self, workdir: Path, binary: Path = FSW_BIN, log_name="fsw.log"):
+    def __init__(self, workdir: Path, binary: Path = FSW_BIN, log_name="fsw.log", fdir: bool = False):
+        self.fdir = fdir                 # flight-load option: start with the FDIR supervisor enabled
         self.workdir = Path(workdir).resolve()
         self.workdir.mkdir(parents=True, exist_ok=True)
         self.binary = Path(binary)
@@ -54,7 +55,7 @@ class FswProcess:
         srv.listen(1)
         srv.settimeout(timeout_s)
         log = open(self.log_path, "ab")
-        self.proc = subprocess.Popen([str(self.binary), "-s", self.sock_path], cwd=self.workdir,
+        self.proc = subprocess.Popen([str(self.binary), "-s", self.sock_path] + (["-f"] if self.fdir else []), cwd=self.workdir,
                                      stdout=log, stderr=subprocess.STDOUT)
         try:
             self.conn, _ = srv.accept()
