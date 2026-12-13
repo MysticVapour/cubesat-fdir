@@ -6,7 +6,7 @@ A high-fidelity, closed-loop testbed for autonomous **FDIR** (fault detection, i
 - The flight software is real **NASA F Prime** code, run deterministically in lockstep with the simulator.
 - The ground segment sees only delayed, partial telemetry that survived the radio link.
 
-**Status: Phase 0 (realism testbed) complete, waiting for review at the realism gate.** See [docs/realism_report.md](docs/realism_report.md). Phase 1 (baseline evaluation harness) has not started.
+**Status: Phase 2 (autonomous FDIR) is implemented and frozen; the held-out comparison against the baseline is in progress.** Phase 0 (realism gate) and Phase 1 (baseline campaign, [docs/BASELINE_RESULTS.md](docs/BASELINE_RESULTS.md)) are complete. Phase 3 (ablations, sensitivity, replay UI) has not started.
 
 ## Layout
 ```
@@ -48,6 +48,11 @@ docker run --rm -v $PWD:/repo -w /repo cubesat-fdir:dev python -m fdirsim.analys
 docker run --rm -v $PWD:/repo -w /repo cubesat-fdir:dev python -m fdirsim.analysis.gate_runs
 ```
 
+Held-out FDIR comparison (about 13 h on an 11-core laptop; resumes if interrupted):
+```bash
+docker run --rm -v $PWD:/repo -w /repo cubesat-fdir:dev bash scripts/heldout.sh
+```
+
 Fast host tests (no flight binary needed):
 ```bash
 make test-host
@@ -55,6 +60,8 @@ make test-host
 
 ## Key documents
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): design, with a glossary of space terms.
+- [docs/PHASE2_DESIGN.md](docs/PHASE2_DESIGN.md): what the FDIR checks, what it may do, and its weaknesses.
+- [docs/EVALUATION.md](docs/EVALUATION.md): metrics and comparison rules, fixed in advance.
 - [docs/FIDELITY_LEDGER.md](docs/FIDELITY_LEDGER.md): every modeled effect, its approximations, and its gaps.
 - [docs/realism_report.md](docs/realism_report.md): gate (a)–(g) evidence.
 - [docs/DEVICE_FRAMES.md](docs/DEVICE_FRAMES.md): byte-level simulator ⇄ FSW interface.
