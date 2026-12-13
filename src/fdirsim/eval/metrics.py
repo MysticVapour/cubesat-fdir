@@ -11,10 +11,83 @@ import pandas as pd
 from fdirsim.eval.campaign import TRUTH_CLASS
 
 OPS_MODES = {"NOMINAL", "DOWNLINK"}
-# baseline limit table index -> (subsystem, component) (fsw/Flight/Top/FlightTopology.cpp order)
+# baseline limit table index -> (subsystem, component) (fsw/Flight/Top/FlightTopology.cpp order).
+# "adcs" alone = the limit cannot tell sensor from actuator: never a correct isolation (docs/EVALUATION.md).
 LIMIT_CLASS = {0: ("power", None), 1: ("power", None), 2: ("thermal", None), 3: ("thermal", None),
-               4: ("adcs", None), 5: ("adcs", "rw"), 6: ("adcs", None), 7: ("adcs", "rw"),
-               8: ("adcs", "st"), 9: ("adcs", "gyro")}
+               4: ("adcs", None), 5: ("adcs-actuator", "rw"), 6: ("adcs", None), 7: ("adcs-actuator", "rw"),
+               8: ("adcs-sensor", "st"), 9: ("adcs-sensor", "gyro")}
+# on-board FDIR declaration (Sim.FdirFault) -> class
+DECLARED_CLASS = {"REACTION_WHEEL": ("adcs-actuator", "rw"), "GYRO": ("adcs-sensor", "gyro"),
+                  "STAR_TRACKER": ("adcs-sensor", "st"), "MAGNETOMETER": ("adcs-sensor", "mag"),
+                  "SUN_SENSOR": ("adcs-sensor", "css"), "SOLAR_ARRAY": ("power", "solar"),
+                  "BATTERY": ("power", "battery"), "HEATER": ("thermal", "heater"),
+                  "TRANSMITTER": ("comms", "tx"), "COMPUTER_RESET": ("computer", "obc"),
+                  "MEMORY": ("computer", "memory")}
+
+
+def _declared(text):
+    m = re.search(r"Fault declared: (\w+)", text)
+    return m.group(1) if m else None
+
+
+def score_detection(ev, fl, onset):
+    """First on-board reaction at/after onset, and whether its attribution matches a fault active by then."""
+    r = {"detected": False, "t_detect_s": None, "detect_kind": None, "iso_subsystem_ok": None,
+         "iso_component_ok": None, "iso_adcs_lumped_ok": None}
+    if onset is None or not len(ev):
+        return r
+    det_t = iso = kind = None
+    for _, x in ev[ev.t >= onset].sort_values("t", kind="stable").iterrows():
+        n = x["name"].split(".")[-1]
+        if n == "FaultDeclared":
+            c = _declared(x.text)
+            det_t, kind, iso = float(x.t), f"fdir:{c}", DECLARED_CLASS[c]
+        elif n == "LimitViolation":
+            k = int(re.search(r"Limit (\d+)", x.text).group(1))
+            det_t, kind, iso = float(x.t), f"limit{k}", LIMIT_CLASS.get(k, (None, None))
+        elif n == "ModeChange" and "-> DETUMBLE" in x.text and "reason 2" in x.text:
+            det_t, kind, iso = float(x.t), "retumble", ("adcs", None)
+        elif n == "ModeChange" and "BOOT ->" in x.text and x.t > 1.0:
+            det_t, kind, iso = float(x.t), "reboot", ("computer", None)
+        if det_t is not None:
+            break
+    if det_t is None:
+        return r
+    classes = [TRUTH_CLASS.get(f, (None, None)) for f in fl[(fl.event == "on") & (fl.t <= det_t)].type]
+    r.update(detected=True, t_detect_s=det_t - onset, detect_kind=kind,
+             iso_subsystem_ok=any(c[0] == iso[0] for c in classes),
+             iso_component_ok=iso[1] is not None and any(c[1] == iso[1] for c in classes),
+             iso_adcs_lumped_ok=any(c[0].split("-")[0] == iso[0].split("-")[0] for c in classes))
+    return r
+
+
+def score_declarations(ev, fl):
+    """Every FDIR declaration in the run: right component (of any fault injected so far) or false alarm."""
+    good = bad = 0
+    which = []
+    if len(ev):
+        for _, x in ev[ev.name.str.endswith("FaultDeclared")].iterrows():
+            c = DECLARED_CLASS[_declared(x.text)]
+            on = fl[(fl.event == "on") & (fl.t <= x.t)].type.tolist() if len(fl) else []
+            if any(TRUTH_CLASS.get(f, (None, None)) == c for f in on):
+                good += 1
+            else:
+                bad += 1
+                which.append(c[1])
+    return {"declared_true": good, "declared_false": bad, "declared_false_kinds": ",".join(sorted(set(which)))}
+
+
+def score_recovery(t, ops, nadir, onset):
+    """Outage: >= 5 min outside (ops mode and nadir < 5 deg). Recovery: first >= 10 min in ops with nadir < 2 deg."""
+    r = {"disrupted": False, "recovered": None, "t_recover_s": None}
+    if onset is None:
+        return r
+    dt = float(np.median(np.diff(t)))
+    bad = _first_long(~(ops & (nadir < 5.0)) & (t >= onset), t, 300, dt)
+    if bad is not None:
+        rec = _first_long(ops & (nadir < 2.0) & (t >= bad), t, 600, dt)
+        r = {"disrupted": True, "recovered": rec is not None, "t_recover_s": rec - onset if rec is not None else None}
+    return r
 
 
 def _runs(mask: np.ndarray, t: np.ndarray):
@@ -26,9 +99,9 @@ def _runs(mask: np.ndarray, t: np.ndarray):
     return [(float(t[a]), float(t[b])) for a, b in zip(s, e)]
 
 
-def _first_long(mask, t, min_s):
+def _first_long(mask, t, min_s, dt=1.0):
     for a, b in _runs(mask, t):
-        if b - a + 1 >= min_s:
+        if b - a + dt >= min_s:
             return a
     return None
 
@@ -87,33 +160,8 @@ def score_run(d: Path, meta: dict) -> dict:
     r["loss_t"] = min(loss.values()) if loss else None
 
     # ---------------------------------------------------------------- detection (on board)
-    det_t, det_kind, iso = None, None, (None, None)
-    if onset is not None and len(ev):
-        e = ev[ev.t >= onset].sort_values("t")
-        for _, x in e.iterrows():
-            n = x["name"].split(".")[-1]
-            if n == "LimitViolation":
-                k = int(re.search(r"Limit (\d+)", x.text).group(1))
-                det_t, det_kind, iso = float(x.t), f"limit{k}", LIMIT_CLASS.get(k, (None, None))
-                break
-            if n == "ModeChange" and ("-> DETUMBLE" in x.text and "reason 2" in x.text):
-                det_t, det_kind, iso = float(x.t), "retumble", ("adcs", None)
-                break
-            if n == "ModeChange" and "BOOT ->" in x.text and x.t > 1.0:
-                det_t, det_kind, iso = float(x.t), "reboot", ("computer", None)
-                break
-    r["detected"] = det_t is not None
-    r["t_detect_s"] = det_t - onset if det_t is not None else None
-    r["detect_kind"] = det_kind
-    # isolation: correct if it matches the class of any fault active at detection
-    if det_t is not None:
-        active = fl[(fl.event == "on") & (fl.t <= det_t)].type.tolist()
-        classes = [TRUTH_CLASS.get(ft, (None, None)) for ft in active]
-        r["iso_subsystem_ok"] = any(c[0] == iso[0] for c in classes)
-        r["iso_component_ok"] = iso[1] is not None and any(c[1] == iso[1] for c in classes)
-    else:
-        r["iso_subsystem_ok"] = None
-        r["iso_component_ok"] = None
+    r.update(score_detection(ev, fl, onset))
+    r.update(score_declarations(ev, fl))
     # ground detection
     if onset is not None and len(op):
         g = op[op.t_visible >= onset]
@@ -132,17 +180,7 @@ def score_run(d: Path, meta: dict) -> dict:
     r["safe_entries_total"] = int(len(auto))
 
     # ---------------------------------------------------------------- recovery
-    good = ops & (df.nadir_err_deg.values < 5.0)
-    r["disrupted"] = False
-    r["recovered"] = None
-    r["t_recover_s"] = None
-    if onset is not None:
-        bad_start = _first_long(~good & (t >= onset), t, 300)
-        if bad_start is not None:
-            r["disrupted"] = True
-            rec = _first_long(good & (t >= bad_start), t, 600)
-            r["recovered"] = rec is not None
-            r["t_recover_s"] = rec - onset if rec is not None else None
+    r.update(score_recovery(t, ops, df.nadir_err_deg.values, onset))
 
     # ---------------------------------------------------------------- science, comms
     sci = df.sw_payload.values.astype(bool) & (df.shadow.values > 0.5) & (df.nadir_err_deg.values < 2.0) & ops

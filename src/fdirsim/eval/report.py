@@ -63,6 +63,7 @@ def summary_rows(df):
     out["t_detect_ground_min"] = boot(f.t_detect_ground_s.dropna() / 60)
     out["iso_sub"], out["n_iso"] = prop(f[det].iso_subsystem_ok)
     out["iso_comp"], _ = prop(f[det].iso_component_ok)
+    out["iso_lumped"], _ = prop(f[det].iso_adcs_lumped_ok)
     dis = f[f.disrupted.astype(bool)]
     out["n_disrupted"] = len(dis)
     out["recovered"] = wilson(int(dis.recovered.eq(True).sum()), len(dis))
@@ -93,6 +94,7 @@ def render(res_dir: Path) -> str:
     w(f"| Time to detect, on board (median) | {fp(s['t_detect_min'], pct=False)} min |")
     w(f"| Time to detect, ground (median) | {fp(s['t_detect_ground_min'], pct=False)} min |")
     w(f"| Correct isolation, subsystem (of {s['n_iso']} detected) | {fp(s['iso_sub'])} |")
+    w(f"| (same, with ADCS sensors and actuators lumped) | {fp(s['iso_lumped'])} |")
     w(f"| Correct isolation, component | {fp(s['iso_comp'])} |")
     w(f"| Runs with an operations outage ≥ 5 min | {s['n_disrupted']} |")
     w(f"| Recovered to NOMINAL within the run | {fp(s['recovered'])} |")

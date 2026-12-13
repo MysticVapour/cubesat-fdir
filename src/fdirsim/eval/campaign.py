@@ -20,10 +20,10 @@ DURATION_S = 24 * HOUR
 
 # fault type -> (subsystem, component)
 TRUTH_CLASS = {
-    "rw_failed": ("adcs", "rw"), "rw_friction": ("adcs", "rw"), "rw_stuck": ("adcs", "rw"),
-    "gyro_bias_jump": ("adcs", "gyro"), "gyro_dropout": ("adcs", "gyro"), "gyro_stuck": ("adcs", "gyro"),
-    "st_blind": ("adcs", "st"), "st_outage": ("adcs", "st"), "st_frozen": ("adcs", "st"),
-    "css_fail": ("adcs", "css"), "mag_fault": ("adcs", "mag"), "mag_dropout": ("adcs", "mag"),
+    "rw_failed": ("adcs-actuator", "rw"), "rw_friction": ("adcs-actuator", "rw"), "rw_stuck": ("adcs-actuator", "rw"),
+    "gyro_bias_jump": ("adcs-sensor", "gyro"), "gyro_dropout": ("adcs-sensor", "gyro"), "gyro_stuck": ("adcs-sensor", "gyro"),
+    "st_blind": ("adcs-sensor", "st"), "st_outage": ("adcs-sensor", "st"), "st_frozen": ("adcs-sensor", "st"),
+    "css_fail": ("adcs-sensor", "css"), "mag_fault": ("adcs-sensor", "mag"), "mag_dropout": ("adcs-sensor", "mag"),
     "solar_degrade": ("power", "solar"), "solar_deploy_fail": ("power", "solar"),
     "battery_cell_fail": ("power", "battery"), "battery_capacity_loss": ("power", "battery"),
     "heater_stuck_off": ("thermal", "heater"), "heater_stuck_on": ("thermal", "heater"),

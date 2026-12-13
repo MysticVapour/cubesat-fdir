@@ -45,7 +45,20 @@ Confidence intervals: Wilson score intervals for proportions; percentile bootstr
 - **Multi-fault:** 2–3 independent faults with separate onsets, plus one cascading pattern (heater stuck off → a cell failure when the battery gets cold).
 
 ## Amendments
-No metric definition has changed since the campaign ran.
+
+### A1 (2026-12-12): the scorer did not match this document
+Found while preparing Phase 2, before any FDIR code was written. The definitions above are unchanged; the code was corrected to follow them, and all stored baseline runs were rescored (`fdirsim.eval.rescore`).
+- **Isolation.** The definition separates ADCS-sensor from ADCS-actuator. The code lumped both into "adcs", which is why the first report showed 100 % subsystem isolation. A limit that cannot tell them apart (body rate, pointing error, re-tumble) now counts as *not isolated*. The lumped figure is still reported on its own line.
+- **Recovery.** The definition requires true nadir error < 2°. The code used 5°. It now uses 2°. An *outage* (a run counted as disrupted) is ≥ 5 min outside "operations mode and nadir error < 5°"; that threshold had not been written down.
+
+### A2 (2026-12-12): rules for the Phase 2 comparison, fixed before the FDIR was written
+1. **Development set:** the Phase 1 campaign (base seed 1000). Its results have been studied, so it may be used for design and tuning but **not** for the headline claim.
+2. **Held-out set:** the same generator with base seed 5000 (210 runs: new orbits of the fault deck, onsets, severities, noise, weather, operator draws). Both the baseline and the FDIR run on it once, after the FDIR code and thresholds are committed. If a bug forces a change afterwards, the change, the reason and both results are reported.
+3. **On-board detection** also counts an FDIR `FaultDeclared` event. Its isolation is the component it names. Safe-mode and limit detections count exactly as for the baseline, whichever comes first.
+4. **New metric, false declarations:** `FaultDeclared` events naming a component with no fault injected so far in that run, per orbit-day over all runs.
+5. **Comparison:** runs are paired (same scenario in both arms). Differences are reported with a paired bootstrap interval (10 000 resamples over *seeds*, because runs sharing a seed are not independent), and survival with the exact McNemar test.
+6. **Known limits stated in advance.** `rx_fail` cannot be fixed on board in this testbed (D27: no uplink lock, no transmission, and there is no redundant receiver). `tx_degrade`, `bad_uplink`, `battery_cell_fail` and `battery_capacity_loss` are not expected to be declared.
+7. **Operator-model sensitivity.** The baseline recovers 0 of 6 `obc_reset` runs partly because the modeled operator never re-commissions after an unplanned reboot. A real team probably would. The baseline is left unchanged, but the comparison is also reported with those runs excluded and with an operator who does re-commission.
 
 ### Review notes on the first baseline campaign (2026-12-04)
 These issues came up while checking `docs/BASELINE_RESULTS.md`. They affect how the numbers should be read. **Resolution:** issue 1 was fixed (D26) and issue 2 documented (D27); the whole campaign was then re-run, and `docs/BASELINE_RESULTS.md` now reflects the re-run. The first campaign's results remain in git history (commit ac0c606). During the re-run, one run (s1015_single0) received a spurious reset because a host-side socket timeout was scored as an on-board crash; that was fixed (D28) and the run repeated. Across the two campaigns, 206 of 210 runs have bit-identical truth (`truth_sha256`); the 4 that differ are the stale-freeze runs listed in item 1, none of which is now lost.
