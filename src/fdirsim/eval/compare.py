@@ -147,8 +147,11 @@ if __name__ == "__main__":
     ap.add_argument("fdir")
     ap.add_argument("--out", required=True)
     ap.add_argument("--title", default="Phase 2: FDIR vs baseline")
+    ap.add_argument("--notes", default=None, help="hand-written markdown appended after the generated tables")
     a = ap.parse_args()
     r = [REPO_ROOT / x if not Path(x).is_absolute() else Path(x) for x in (a.base, a.fdir)]
     txt = render(*r, a.title)
+    if a.notes:
+        txt += "\n" + Path(a.notes).read_text()
     Path(a.out).write_text(txt)
     print(txt)

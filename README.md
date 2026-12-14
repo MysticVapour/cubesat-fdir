@@ -6,7 +6,20 @@ A high-fidelity, closed-loop testbed for autonomous **FDIR** (fault detection, i
 - The flight software is real **NASA F Prime** code, run deterministically in lockstep with the simulator.
 - The ground segment sees only delayed, partial telemetry that survived the radio link.
 
-**Status: Phase 2 (autonomous FDIR) is implemented and frozen; the held-out comparison against the baseline is in progress.** Phase 0 (realism gate) and Phase 1 (baseline campaign, [docs/BASELINE_RESULTS.md](docs/BASELINE_RESULTS.md)) are complete. Phase 3 (ablations, sensitivity, replay UI) has not started.
+**Status: Phase 2 (autonomous FDIR) complete.** Phase 3 (model-error sensitivity, ablations, replay UI) has not started.
+
+## Result so far
+Both systems flew the same 210 simulated days (180 with faults) that were not used for design. 95 % intervals in brackets.
+
+| | Baseline (limit check, then safe mode) | FDIR |
+|---|---|---|
+| Science time lost | 19.6 % [15.9, 23.3] | 3.6 % [2.6, 4.7] |
+| Missions lost | 13 of 180 | 2 of 180 |
+| Faults detected on board | 45 % | 80 % |
+| False fault declarations | n/a | 0 in 210 days |
+
+Most of the survival gain comes from one fault type (frozen star tracker), and the on-board model matches the simulator closely, which flatters the FDIR. Details and
+limits: [docs/PHASE2_RESULTS.md](docs/PHASE2_RESULTS.md).
 
 ## Layout
 ```

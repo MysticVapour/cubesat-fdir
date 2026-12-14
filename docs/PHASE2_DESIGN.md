@@ -2,7 +2,7 @@
 
 FDIR = fault detection, isolation (working out *which* part is broken) and recovery. This document describes what the
 Phase 2 system does, what it is allowed to do, and where it is weak. Results on unseen scenarios are in
-`docs/PHASE2_RESULTS.md` once the held-out campaign has been scored; rules for that comparison are in
+`docs/PHASE2_RESULTS.md`; rules for that comparison are in
 `docs/EVALUATION.md`, amendment A2.
 
 ## Approach
@@ -69,8 +69,10 @@ What the development campaign showed beyond the averages:
 - **A stuck-off heater is managed, not fixed.** The vehicle cycles between operations and SAFE to stay warm.
 
 ## Known weaknesses
-- **The on-board model is too good.** Inertia, wheel inertia and geometry, and array power are exactly the values the simulator
-  uses. A real vehicle knows them to a few percent. This flatters the momentum-balance checks and the substitute rate. Phase 3 must vary it.
+- **The on-board model is too good.** Inertia (to three digits), wheel inertia and geometry, and array power match the
+  simulator's values. A real vehicle knows them to a few percent. This flatters the momentum-balance checks and the substitute rate. Phase 3 must vary it.
+- **The charge estimate assumes a healthy battery.** After a capacity loss it reads high, so the protective safe mode starts too late. This
+  lost one held-out mission (s5017_multi0). Adding bus voltage to the trigger is the obvious fix.
 - **Thresholds were set against the same fault models used for evaluation.** New seeds test new timings and severities, not
   new kinds of failure.
 - **Bit-identical tests need noisy sensors.** A real device with a coarse output could legitimately repeat.
@@ -78,4 +80,4 @@ What the development campaign showed beyond the averages:
   charge, but a real converter may back off earlier.
 - **Cannot help:** a dead receiver (no spare, and no transmission without uplink lock). **Not declared:** weak transmitter,
   battery capacity loss, failed battery cell, bad uplink (rejected by existing checks).
-- **Computing cost is not yet measured.** The logs hold only the worst single tick, which desktop load dominates.
+- **Computing cost** is small (about 1 to 2 µs per tick on a desktop CPU), but has not been measured on a flight computer.

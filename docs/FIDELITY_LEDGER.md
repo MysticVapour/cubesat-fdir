@@ -65,7 +65,7 @@ Status: **Phase 0, realism-gate version (2026-11-30).** This file lists every mo
 | On-board frames | J2000 ↔ Earth-fixed via GMST + IAU-1976 precession | C | | No nutation (≤ ~17″) or polar motion | implemented |
 | ADCS control | B-dot; sun-safe PD (≈10–14° CSS/albedo-limited); nadir MRP PID with ω×(Iω+H_w) feed-forward and anti-windup; pyramid pseudo-inverse allocation, no null-space management, no wheel reconfiguration | C | gains in `Adcs.hpp` | Wheel drive modeled as pure torque mode (bearing friction is not compensated by the drive electronics) | gate-verified (c, d) |
 | Baseline FDIR | Limit table → stored safe sequence (CmdSequencer); returning to nominal needs a ground command | C+F | Limits in `fsw/Flight/Top/FlightTopology.cpp` | Classical by design; no wheel reconfiguration | implemented |
-| Phase 2 FDIR (optional, `fdir: true`) | Analytic redundancy + 1 Hz supervisor, see `docs/PHASE2_DESIGN.md` | C | WMM2025 degree 8, low-precision Sun, cylindrical-type shadow test on board | **On-board inertia, wheel and array parameters equal the simulator's values exactly**, which flatters the checks; solar check sees available, not extracted, array power | implemented; closed-loop tests |
+| Phase 2 FDIR (optional, `fdir: true`) | Analytic redundancy + 1 Hz supervisor, see `docs/PHASE2_DESIGN.md` | C | WMM2025 degree 8, low-precision Sun, cylindrical-type shadow test on board | **On-board inertia, wheel and array parameters match the simulator's values**, which flatters the checks; solar check sees available, not extracted, array power | implemented; closed-loop tests |
 
 ## Communications and ground
 | Effect | Model | Src | Parameters | Approximations and gaps | Status |
