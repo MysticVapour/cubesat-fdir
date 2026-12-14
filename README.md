@@ -8,6 +8,12 @@ A high-fidelity, closed-loop testbed for autonomous **FDIR** (fault detection, i
 
 **Status: Phase 2 (autonomous FDIR) complete.** Phase 3 (model-error sensitivity, ablations, replay UI) has not started.
 
+> **Known defect, found 2026-12-13: these results were flown with almost no wheel friction.** The simulator silently dropped the dry
+> (Coulomb) bearing friction that the fidelity ledger documents, so wheels had about one sixth of the intended drag at 1000 rpm.
+> With the documented friction, 2 h bench runs show the FDIR falsely declaring a healthy wheel faulty within a minute of boot, and then being
+> unable to handle a real wheel failure. The numbers are what was measured, but they do **not** hold for the documented vehicle.
+> See `docs/EVALUATION.md`, erratum E1.
+
 ## Result so far
 Both systems flew the same 210 simulated days (180 with faults) that were not used for design. 95 % intervals in brackets.
 

@@ -24,7 +24,7 @@ Status: **Phase 0, realism-gate version (2026-11-30).** This file lists every mo
 | Effect | Model | Src | Parameters / reference | Approximations and gaps | Status |
 |---|---|---|---|---|---|
 | Rigid-body dynamics | Hub + wheel state effectors, RK4 at 50 Hz | N | 10 kg [ASSUMED, below CDS 12 kg]; inertia from uniform box + two wing plates | Rigid: no flexible panels; wings fixed in deployed geometry even if the deployment fault is active | tested (step convergence 50 vs 100 Hz) |
-| Reaction wheels | 4 × RWP015 in a pyramid; torque/speed limits; Coulomb + viscous friction | N | [BSK] 15 mNms, 4 mN·m, 6000 rpm, Coulomb 5×10⁻⁵ N·m; viscous 1×10⁻⁷ [ASSUMED] | No jitter or imbalance. Note: `rwFactory.create()` drops the preset's Coulomb friction when other kwargs are given, so it is passed explicitly | gate-verified (d) |
+| Reaction wheels | 4 × RWP015 in a pyramid; torque/speed limits; Coulomb + viscous friction | N | [BSK] 15 mNms, 4 mN·m, 6000 rpm, Coulomb 5×10⁻⁵ N·m; viscous 1×10⁻⁷ [ASSUMED] | No jitter or imbalance. Note: `rwFactory.create()` drops the preset's Coulomb friction when other kwargs are given, so it is passed explicitly. **That was not enough: Coulomb friction has been zero in all campaigns (EVALUATION.md, E1)** | **DEFECT: viscous friction only** |
 | Seized wheel (fault) | Coulomb friction raised to 6 mN·m (above motor authority) | N+C | | Basilisk's friction handling near zero speed parks the wheel at ~8 rpm, not exactly 0; friction ≥ 20 mN·m misbehaves numerically, hence this value | tested |
 | Gravity gradient | Native | N | | | implemented |
 | Residual magnetic dipole | m × B through external torque, updated at 10 Hz | C | (5, −3, 8) mA·m² [ASSUMED] | Constant dipole | implemented |

@@ -1,3 +1,9 @@
+> **Known defect, found 2026-12-13: these results were flown with almost no wheel friction.** The simulator silently dropped the dry
+> (Coulomb) bearing friction that the fidelity ledger documents, so wheels had about one sixth of the intended drag at 1000 rpm.
+> With the documented friction, 2 h bench runs show the FDIR falsely declaring a healthy wheel faulty within a minute of boot, and then being
+> unable to handle a real wheel failure. The numbers are what was measured, but they do **not** hold for the documented vehicle.
+> See `docs/EVALUATION.md`, erratum E1.
+
 ## Reading these results
 
 Written by hand after the held-out campaign (2026-12-13); the tables above are generated. Both arms flew once, with the

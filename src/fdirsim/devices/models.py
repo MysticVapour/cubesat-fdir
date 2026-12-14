@@ -109,12 +109,14 @@ class Gyro(Device):
         self.lsb = cfg["lsb_deg_s"] * D2R
         self.max = cfg["max_deg_s"] * D2R
         self.last = np.zeros(3, dtype=np.int32)
+        self.matrix = np.array(cfg["matrix"]) if "matrix" in cfg else None   # model error: scale and mounting
 
     def sample(self, tr):
         self.bias = np.clip(self.bias + self.sig_rrw * self.rng.normal(size=3), -self.bound, self.bound)
         if self._dropped():
             return None
-        w = tr.omega_BN_B * (1.0 + self.faults.get("scale_error", 0.0))
+        rate = tr.omega_BN_B if self.matrix is None else self.matrix @ tr.omega_BN_B
+        w = rate * (1.0 + self.faults.get("scale_error", 0.0))
         w = w + self.bias + np.asarray(self.faults.get("bias_jump", np.zeros(3)))
         w = w + self.sig_arw * self.faults.get("noise_mult", 1.0) * self.rng.normal(size=3)
         w = np.clip(w, -self.max, self.max)
@@ -145,6 +147,8 @@ class StarTracker(Device):
         x /= np.linalg.norm(x)
         y = np.cross(self.bore_B, x)
         self.dcm_SB = np.vstack([x, y, self.bore_B])
+        if "misalign_rad" in cfg:                    # model error: mounting differs from the on-board matrix
+            self.dcm_SB = self.dcm_SB @ np.array(rbk.PRV2C(np.array(cfg["misalign_rad"])))
         self.sig_x = cfg["noise_cross_arcsec"] * ARCSEC
         self.sig_r = cfg["noise_roll_arcsec"] * ARCSEC
         self.excl = {"sun": cfg["sun_exclusion_deg"] * D2R, "earth": cfg["earth_exclusion_deg"] * D2R,
@@ -218,6 +222,7 @@ class SunSensors(Device):
         self.rate_hz = cfg["rate_hz"]
         super().__init__(cfg, rng, fsw_hz)
         self.heads = np.array(cfg["heads"], float)
+        self.gain = cfg.get("gain")                  # model error: per-head gain
         self.cos_fov = math.cos(cfg["fov_half_deg"] * D2R)
         self.noise = cfg["noise_frac"]
         self.max_c = cfg["max_counts"]
@@ -239,6 +244,8 @@ class SunSensors(Device):
             alb = self.albedo * vf * max(0.0, float(n @ nadir)) * sun_zen_cos
             x = (direct + alb) * (1 + self.noise * self.rng.normal())
             x *= self.faults.get(f"gain{i}", 1.0)
+            if self.gain is not None:
+                x *= self.gain[i]
             if self.faults.get(f"failed{i}", False):
                 x = 0.0
             out.append(min(max(int(round(x * self.max_c)), 0), self.max_c))
@@ -254,6 +261,7 @@ class Magnetometer(Device):
         super().__init__(cfg, rng, fsw_hz)
         self.noise = cfg["noise_nT"] * 1e-9
         self.bias = np.array(cfg["bias_nT"]) * 1e-9
+        self.matrix = np.array(cfg["matrix"]) if "matrix" in cfg else None   # model error: scale and mounting
         self.lsb = cfg["lsb_nT"] * 1e-9
         self.max = cfg["max_nT"] * 1e-9
         self.k_mtq = cfg["mtq_coupling_nT_per_am2"] * 1e-9
@@ -262,6 +270,8 @@ class Magnetometer(Device):
         if self._dropped():
             return None
         b = tr.dcm_BN @ tr.b_N
+        if self.matrix is not None:
+            b = self.matrix @ b
         b = b + self.bias + self.k_mtq * tr.mtq_cmd + self.noise * self.rng.normal(size=3)
         b = b + np.asarray(self.faults.get("offset_T", np.zeros(3)))
         b = np.clip(b, -self.max, self.max)
@@ -401,6 +411,8 @@ class Actuators:
     def __init__(self, craft: dict, n_rw: int = 4):
         rw = craft["adcs"]["rw"]
         self.n_rw = n_rw
+        self.rw_gain = 1.0 + np.array(rw["error"]["torque_gain"]) if "error" in rw else None   # model errors
+        self.mtq_gain = 1.0 + np.array(craft["adcs"]["mtq"]["gain_error"]) if "gain_error" in craft["adcs"]["mtq"] else None
         self.u_max = 0.004   # BCT RWP015 preset (Basilisk) -- also enforced inside Basilisk
         self.mtq_max = craft["adcs"]["mtq"]["max_dipole_am2"]
         self.mtq_q = craft["adcs"]["mtq"]["quantization_am2"]
@@ -414,9 +426,13 @@ class Actuators:
         if Dev.RW_CMD in actuators:
             tau = np.array(struct.unpack("<4i", actuators[Dev.RW_CMD][:16])) * 1e-7
             self.rw_torque = np.clip(tau[: self.n_rw], -self.u_max, self.u_max)
+            if self.rw_gain is not None:
+                self.rw_torque = self.rw_torque * self.rw_gain
         if Dev.MTQ_CMD in actuators:
             m = np.array(struct.unpack("<3h", actuators[Dev.MTQ_CMD][:6])) / 32767.0 * self.mtq_max
             self.mtq = np.round(m / self.mtq_q) * self.mtq_q
+            if self.mtq_gain is not None:
+                self.mtq = self.mtq * self.mtq_gain
         if Dev.SWITCHES in actuators:
             bits = struct.unpack("<H", actuators[Dev.SWITCHES][:2])[0]
             for k, b in SWITCH_BITS.items():

@@ -117,6 +117,7 @@ class Scenario(Strict):
     initial: Initial = Initial()
     rates: Rates = Rates()
     fsw: Literal["fprime", "none"] = "fprime"
+    model_error: float = 0.0                   # how far the true vehicle is from its on-board model (sim/model_error.py)
     fdir: bool = False                         # Phase 2 FDIR supervisor; False = baseline
     faults: list[FaultSpec] = []
     # ground-planned commands (test procedures / ops plans): queued for uplink at time t

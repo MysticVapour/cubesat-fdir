@@ -5,6 +5,12 @@ Phase 2 system does, what it is allowed to do, and where it is weak. Results on 
 `docs/PHASE2_RESULTS.md`; rules for that comparison are in
 `docs/EVALUATION.md`, amendment A2.
 
+> **Known defect, found 2026-12-13: these results were flown with almost no wheel friction.** The simulator silently dropped the dry
+> (Coulomb) bearing friction that the fidelity ledger documents, so wheels had about one sixth of the intended drag at 1000 rpm.
+> With the documented friction, 2 h bench runs show the FDIR falsely declaring a healthy wheel faulty within a minute of boot, and then being
+> unable to handle a real wheel failure. The numbers are what was measured, but they do **not** hold for the documented vehicle.
+> See `docs/EVALUATION.md`, erratum E1.
+
 ## Approach
 **Analytic redundancy with fixed thresholds.** A CubeSat has few spare parts, but its sensors and actuators are tied
 together by physics. If the wheels speed up, the body must turn the other way; if the gyro disagrees, one of them is wrong.

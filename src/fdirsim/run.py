@@ -29,6 +29,7 @@ from fdirsim.comms.null import NullRadio
 from fdirsim.devices import models as M
 from fdirsim.scenario.schema import REPO_ROOT, Scenario, load_scenario, resolve_configs
 from fdirsim.seeds import SeedTree
+from fdirsim.sim import model_error
 from fdirsim.sim.power import PowerSystem
 from fdirsim.sim.thermal import ThermalNetwork
 from fdirsim.sim.world import NS, World
@@ -44,6 +45,7 @@ class Simulation:
         self.out.mkdir(parents=True, exist_ok=True)
         self.craft, self.ground = resolve_configs(scenario)
         self.seeds = SeedTree(scenario.seed)
+        self.craft = model_error.apply(self.craft, self.seeds, scenario.model_error)
         self.dt = 1.0 / scenario.rates.fsw_hz
         self.world = World(scenario, self.craft, self.ground, self.seeds)
         ini = scenario.initial

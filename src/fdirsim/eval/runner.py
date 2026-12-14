@@ -91,11 +91,14 @@ def main():
     ap.add_argument("--limit", type=int, default=None, help="only the first N runs (pilot)")
     ap.add_argument("--base-seed", type=int, default=1000, help="1000 = development set, 5000 = held-out set")
     ap.add_argument("--fdir", action="store_true", help="fly with the Phase 2 FDIR enabled")
+    ap.add_argument("--model-error", type=float, default=0.0, help="true vehicle vs on-board model (sim/model_error.py)")
     ap.add_argument("--recommission", action="store_true", help="sensitivity: operator re-commissions after reboots")
     ap.add_argument("--only", default=None, help="regex on 'run_id fault_types' (development subsets)")
     a = ap.parse_args()
     runs = build_campaign(a.campaign, n_seeds=a.n_seeds, base_seed=a.base_seed)
     for r in runs:
+        if a.model_error:
+            r.scenario["model_error"] = a.model_error
         if a.fdir:
             r.scenario["fdir"] = True
         if a.recommission:

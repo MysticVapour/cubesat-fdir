@@ -60,6 +60,34 @@ Found while preparing Phase 2, before any FDIR code was written. The definitions
 6. **Known limits stated in advance.** `rx_fail` cannot be fixed on board in this testbed (D27: no uplink lock, no transmission, and there is no redundant receiver). `tx_degrade`, `bad_uplink`, `battery_cell_fail` and `battery_capacity_loss` are not expected to be declared.
 7. **Operator-model sensitivity.** The baseline recovers 0 of 6 `obc_reset` runs partly because the modeled operator never re-commissions after an unplanned reboot. A real team probably would. The baseline is left unchanged, but the comparison is also reported with those runs excluded and with an operator who does re-commission.
 
+### A3 (2026-12-14): rules for the Phase 3 model-error study, fixed before any of it was flown
+**Question:** do the Phase 2 results survive when the real vehicle differs from what the flight software believes about it?
+1. **What is wrong.** `src/fdirsim/sim/model_error.py` perturbs the *simulated* vehicle: inertia (including products), wheel axes, wheel inertia, wheel torque and friction, magnetorquer gain, residual dipole, gyro, star tracker, magnetometer and Sun sensor calibration, array power, battery capacity and resistance. The flight software is unchanged and is not told.
+2. **How wrong.** Level 1 is what ground calibration would typically leave behind [ASSUMED]. Level 3 is the same errors three times larger. Draws depend on the seed only, so both arms and the no-fault twin fly the same vehicle.
+3. **Runs.** The first 15 seeds of the held-out set (105 runs, 90 with faults), both arms, at levels 1 and 3. Level 0 is the existing held-out result for the same seeds. The flight binary is the frozen Phase 2 one.
+4. **Measures.** As in A2: paired science lost, missions lost, false declarations per orbit-day, false safe-mode entries, component isolation.
+5. **What counts as holding up,** per level: (a) the 95 % interval of the science difference excludes zero; (b) the FDIR loses no more missions than the baseline; (c) fewer than 0.1 false declarations per orbit-day; (d) no more false safe-mode entries than the baseline. Each is reported as pass or fail.
+6. **Changes afterwards.** Any change to the FDIR (including the battery gap found in Phase 2) makes a version 2. It is developed on base seed 1000 and judged once on a new set, base seed 9000, with model error at level 1. Phase 2 results stay as they are.
+
+### E1 (2026-12-13): erratum, wheel friction missing from every campaign so far
+**What is wrong.** Basilisk's `rwFactory.create()` sets `fCoulomb` to zero unless `useRWfriction=True` is also passed, even when a value is given.
+`sim/world.py` passed the value but not the flag. A coast-down from 1000 rpm measures 1.0e-5 N m of drag at 105 rad/s (viscous only) against 6.0e-5 N m documented.
+**Affected:** the Phase 0 gate runs that use wheels, the Phase 1 baseline, and both Phase 2 campaigns. The ledger's "gate-verified" for wheel friction was wrong.
+The `rw_friction` fault multiplied a Coulomb term of zero, so it was also far milder than intended.
+**Evidence** (one 2 h bench run per case, seed 77, friction enabled through `adcs.rw.coulomb_active`):
+
+| Case | As flown so far | With documented friction |
+|---|---|---|
+| No fault, FDIR: nadir error median / 99 % / max | 0.06 / 1.01 / 1.30 deg | 0.13 / 10.1 / 11.3 deg |
+| No fault, baseline: same | not measured here | 0.61 / 10.6 / 10.8 deg |
+| No fault, FDIR: false wheel fault | none | declared at 41 s, healthy wheel excluded at 141 s |
+| `rw_failed`, FDIR | stays in operations | enters safe mode and stays there for the rest of the run |
+| `rw_friction`, FDIR | stays in operations | pointing lost (over 85 deg), repeated safe-mode entries |
+
+**Causes.** The FDIR drag threshold (5e-7 N m s/rad) was set from runs without dry friction. The baseline controller has no friction compensation, so pointing
+jumps when a wheel crosses zero speed.
+**Status:** default behaviour unchanged, so stored results stay reproducible. The A3 study has not been flown. Correcting the vehicle means re-running the baseline.
+
 ### Review notes on the first baseline campaign (2026-12-04)
 These issues came up while checking `docs/BASELINE_RESULTS.md`. They affect how the numbers should be read. **Resolution:** issue 1 was fixed (D26) and issue 2 documented (D27); the whole campaign was then re-run, and `docs/BASELINE_RESULTS.md` now reflects the re-run. The first campaign's results remain in git history (commit f9270bb). During the re-run, one run (s1015_single0) received a spurious reset because a host-side socket timeout was scored as an on-board crash; that was fixed (D28) and the run repeated. Across the two campaigns, 206 of 210 runs have bit-identical truth (`truth_sha256`); the 4 that differ are the stale-freeze runs listed in item 1, none of which is now lost.
 

@@ -40,7 +40,7 @@ CASES = {
 
 
 def run(a):
-    name, hours, fdir, seed = a
+    name, hours, fdir, seed, level, fric = a
     import numpy as np
     import pandas as pd
 
@@ -50,9 +50,10 @@ def run(a):
     from fdirsim.scenario.schema import Scenario, load_yaml
     from fdirsim.seeds import SeedTree
     fl = [dict(f, id=f"f{i}") for i, f in enumerate(CASES[name])]
-    sc = Scenario.model_validate(dict(load_yaml("scenarios/nominal_1day.yaml"), name=name, seed=seed, fdir=fdir,
+    sc = Scenario.model_validate(dict(load_yaml("scenarios/nominal_1day.yaml"), name=name, seed=seed, fdir=fdir, model_error=level,
+                                      spacecraft_overrides={"adcs": {"rw": {"coulomb_active": fric}}},
                                       duration_s=hours * H, faults=fl))
-    d = Path("runs/bench") / f"{name}_{'on' if fdir else 'off'}"
+    d = Path("runs/bench") / f"{name}_{'on' if fdir else 'off'}_{seed}_{level:g}_{int(fric)}"
     shutil.rmtree(d, ignore_errors=True)          # fresh non-volatile storage
     sim = Simulation(sc, d, comms=GroundSegment(sc, SeedTree(seed)), faults=FaultInjector(sc))
     s, df = sim.run()
@@ -60,7 +61,7 @@ def run(a):
     keep = ev[ev.name.str.contains("fdir|limitMon|ModeChange|EstimateInit") & ~ev.name.str.contains("SafeSequenceDone")]
     a = df[df.t >= 4000]
     ops = a["egse.modeMgr.Mode"].isin(["NOMINAL", "DOWNLINK"])
-    out = [f"## {name}: ops {ops.mean():.0%}  nadir err in ops p50/p99/max "
+    out = [f"## {name} seed {seed} err {level:g} coulomb {fric}: ops {ops.mean():.0%}  nadir err in ops p50/p99/max "
            f"{np.percentile(a.nadir_err_deg[ops], [50, 99, 100]).round(2) if ops.any() else '-'}  "
            f"rate max {a.rate_deg_s.max():.2f}  resets {len(s['resets'])}  cpu_max {s['cpu_tick_max_us']:.0f}us"]
     for _, e in keep[keep.t > 1400].head(14).iterrows():
@@ -76,9 +77,11 @@ if __name__ == "__main__":
     ap.add_argument("--hours", type=float, default=3.0)
     ap.add_argument("--only", default=".")
     ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--seed", type=int, default=77)
+    ap.add_argument("--seeds", type=int, nargs="+", default=[77])
+    ap.add_argument("--coulomb", action="store_true", help="dry wheel friction as documented (off in campaigns so far)")
+    ap.add_argument("--model-error", type=float, default=0.0)
     a = ap.parse_args()
-    todo = [(n, a.hours, not a.off, a.seed) for n in CASES if re.search(a.only, n)]
+    todo = [(n, a.hours, not a.off, s, a.model_error, a.coulomb) for s in a.seeds for n in CASES if re.search(a.only, n)]
     with ProcessPoolExecutor(a.workers, max_tasks_per_child=1) as ex:
         for r in ex.map(run, todo):
             print(r, flush=True)

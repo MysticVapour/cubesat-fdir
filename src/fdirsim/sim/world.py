@@ -64,6 +64,9 @@ def mass_properties(craft: dict):
     for c, (sx, sz) in wing_layout(dims):
         Ic = box_inertia(m_wing, sx, 0.002, sz)
         I = I + Ic + m_wing * (np.dot(c, c) * np.eye(3) - np.outer(c, c))
+    if "stretch" in st:                          # model error: real mass distribution differs from the design
+        from fdirsim.sim.model_error import perturb_inertia
+        I = perturb_inertia(I, np.array(st["stretch"]))
     # (wing offsets are symmetric in x so the CM shift is only in y; ignored vs cm_offset)
     return m_tot, I, np.array(st["cm_offset_m"])
 
@@ -286,12 +289,26 @@ class World:
         rwf = simIncludeRW.rwFactory()
         s3 = 1 / math.sqrt(3)
         axes = [[s3, s3, s3], [-s3, s3, s3], [-s3, -s3, s3], [s3, -s3, s3]][: rwcfg["count"]]
+        err = rwcfg.get("error")
+        if err:
+            for k, (a, b) in enumerate(err["axis_tilt_rad"]):
+                g = np.array(axes[k])
+                p = np.cross(g, [0.0, 0.0, 1.0])
+                p /= np.linalg.norm(p)
+                g = g + a * p + b * np.cross(g, p)
+                axes[k] = (g / np.linalg.norm(g)).tolist()
         w0 = self.sc.initial.wheel_speed_rpm
         self.rw_axes = np.array(axes)
         for k, g in enumerate(axes):
-            rwf.create(rwcfg["preset"], g, Omega=w0[k], RWModel=messaging.BalancedWheels,
-                       cViscous=rwcfg["viscous_nms_per_rad_s"], fCoulomb=float(rwcfg["coulomb_nm"]),
-                       label=f"RW{k + 1}")
+            ff = err["friction_factor"][k] if err else 1.0
+            rw = rwf.create(rwcfg["preset"], g, Omega=w0[k], RWModel=messaging.BalancedWheels,
+                            cViscous=rwcfg["viscous_nms_per_rad_s"] * ff, fCoulomb=float(rwcfg["coulomb_nm"]) * ff,
+                            # BUG found 2026-12-13: without this flag Basilisk silently sets fCoulomb to 0.
+                            useRWfriction=bool(rwcfg.get("coulomb_active", False)),
+                            label=f"RW{k + 1}")
+            if err:
+                rw.Js *= 1.0 + err["inertia"][k]
+                rw.Jt = rw.Jg = 0.5 * rw.Js
         rwse = reactionWheelStateEffector.ReactionWheelStateEffector()
         rwse.ModelTag = "rws"
         rwf.addToSpacecraft("rws", rwse, sc)
