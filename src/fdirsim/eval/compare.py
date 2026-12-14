@@ -138,6 +138,12 @@ def render(rb: Path, rf: Path, title: str) -> str:
     g = m[keep & (m.category_b != "none")]
     w(f"{len(g)} faulted runs: science lost {100 * g.science_lost_frac_b.mean():.1f} % / {100 * g.science_lost_frac_f.mean():.1f} %, "
       f"difference {dfmt(paired_diff(g, 'science_lost_frac', 100))}.\n")
+    w("## Without `st_frozen` runs (EVALUATION.md, A4 item 6)\n")
+    g = m[~m.fault_types_b.str.contains("st_frozen") & (m.category_b != "none")]
+    bo, fo = int((g.lost_b & ~g.lost_f).sum()), int((~g.lost_b & g.lost_f).sum())
+    w(f"{len(g)} faulted runs: missions lost {int(g.lost_b.sum())} / {int(g.lost_f.sum())} (saved {bo}, newly lost {fo}, McNemar p = {mcnemar(bo, fo):.3g}); "
+      f"science lost {100 * g.science_lost_frac_b.mean():.1f} % / {100 * g.science_lost_frac_f.mean():.1f} %, "
+      f"difference {dfmt(paired_diff(g, 'science_lost_frac', 100))}.\n")
     return "\n".join(L)
 
 

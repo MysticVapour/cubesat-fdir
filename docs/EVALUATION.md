@@ -99,6 +99,17 @@ jumps when a wheel crosses zero speed.
 5. **Model-error study:** first 15 seeds of the same set at levels 0 and 3, both arms; level 1 comes from item 4. This replaces A3 items 3 and 6. The pass criteria of A3 item 5 apply.
 6. **Stated in advance:** many losses in the old campaign came from one fault type (`st_frozen`), so survival is also reported without it.
 
+**Freeze (2026-12-14), written before the headline set was flown.** Development campaign: 105/105 runs in both arms, science lost 21.2 % (baseline) and 5.0 % (FDIR),
+missions lost 4 and 2 of 90 (3 saved, 1 newly lost, p = 0.63), 1 false declaration in 105 days. These are development numbers, not the result. **Nothing was changed after seeing them.**
+Known weaknesses carried into the headline run:
+- `s1010_multi1`, lost only with the FDIR: the transmitter had lost 97 % of its power, so the link closed only at favourable antenna angles. The baseline drifted through one
+  in safe mode; the FDIR held nadir and was not heard. It has no response to "the ground cannot hear me".
+- `s1005_single3`: one false star tracker declaration, about 18 minutes after a computer reset, cleared after 74 s with no effect on the mission.
+- With power faults the FDIR sometimes loses a little more science than the baseline (up to 6 points), because it protects the battery at 36 % charge.
+- Gyro failure while the star tracker is blind: pointing drifts beyond 10 degrees (bench runs).
+
+Flight binary sha256 `43207c20a36b4d79d535d94a21cba0f1a0e56d4a0ee3db097981fb6a5cc9286d`, built from commit d7c2cee.
+
 ### Review notes on the first baseline campaign (2026-12-04)
 These issues came up while checking `docs/BASELINE_RESULTS.md`. They affect how the numbers should be read. **Resolution:** issue 1 was fixed (D26) and issue 2 documented (D27); the whole campaign was then re-run, and `docs/BASELINE_RESULTS.md` now reflects the re-run. The first campaign's results remain in git history (commit f9270bb). During the re-run, one run (s1015_single0) received a spurious reset because a host-side socket timeout was scored as an on-board crash; that was fixed (D28) and the run repeated. Across the two campaigns, 206 of 210 runs have bit-identical truth (`truth_sha256`); the 4 that differ are the stale-freeze runs listed in item 1, none of which is now lost.
 
