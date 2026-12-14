@@ -11,6 +11,10 @@ constexpr double MAG_LSB = 13e-9;                 // T per count
 constexpr double RW_RPM_LSB = 1.0;
 constexpr double RW_JS = 0.015 / (6000.0 * 2 * PI / 60.0);  // kg m^2, from max momentum / max speed
 constexpr double RW_UMAX = 0.004;
+constexpr double RW_FC = 5.0e-5, RW_FV = 1.0e-7;   // bearing friction, N m and N m s/rad (nominal, device ICD)
+constexpr double RW_FC_W = 0.5;                   // rad/s: dry friction is blended in over this speed
+constexpr double RW_NULL_K = 0.02;                 // 1/s: damping of the wheel mode that puts no torque on the body
+constexpr double RW_FC_U = 5.0e-6;                // N m: and, at rest, over this commanded torque
 constexpr double MTQ_MAX = 0.2;
 constexpr double MU = 3.986004418e14;
 constexpr double W_EARTH = 7.2921150e-5;

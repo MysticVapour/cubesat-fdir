@@ -303,8 +303,8 @@ class World:
             ff = err["friction_factor"][k] if err else 1.0
             rw = rwf.create(rwcfg["preset"], g, Omega=w0[k], RWModel=messaging.BalancedWheels,
                             cViscous=rwcfg["viscous_nms_per_rad_s"] * ff, fCoulomb=float(rwcfg["coulomb_nm"]) * ff,
-                            # BUG found 2026-12-13: without this flag Basilisk silently sets fCoulomb to 0.
-                            useRWfriction=bool(rwcfg.get("coulomb_active", False)),
+                            # without this flag Basilisk silently sets fCoulomb to 0 (erratum E1)
+                            useRWfriction=bool(rwcfg.get("coulomb_active", True)),
                             label=f"RW{k + 1}")
             if err:
                 rw.Js *= 1.0 + err["inertia"][k]

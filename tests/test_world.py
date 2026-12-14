@@ -43,19 +43,41 @@ def test_wgs84_ecef_known_point():
     assert W.wgs84_ecef(90, 0, 0)[2] == pytest.approx(6356752.314, abs=1e-3)
 
 
+def _final(hz, seconds, rate, rpm):
+    w = _world(_scenario(rates={"dyn_hz": hz}, initial={"rate_deg_s": rate, "wheel_speed_rpm": rpm}))
+    w.init()
+    w.step_to(seconds * W.NS)
+    return w.state()
+
+
 @pytest.mark.slow
 def test_integrator_step_convergence():
-    """Dynamics at 50 Hz vs 100 Hz with a tumble: orbit and attitude agree after 10 min."""
-    outs = []
-    for hz in (50.0, 100.0):
-        w = _world(_scenario(rates={"dyn_hz": hz}, initial={"rate_deg_s": [3.0, -2.0, 4.0]}))
-        w.init()
-        w.step_to(600 * W.NS)
-        outs.append(w.state())
-    (r1, _, s1, w1), (r2, _, s2, w2) = outs
+    """50 Hz vs 100 Hz with a tumble, wheels turning throughout: orbit and attitude agree."""
+    (r1, _, s1, w1), (r2, _, s2, w2) = (_final(hz, 100, [3.0, -2.0, 4.0], [4000.0] * 4) for hz in (50.0, 100.0))
     assert np.linalg.norm(r1 - r2) < 1.0                  # metres
     assert np.linalg.norm(w1 - w2) < 1e-6                 # rad/s
     assert np.linalg.norm(s1 - s2) < 1e-5
+
+
+@pytest.mark.slow
+def test_step_error_with_stopped_wheels_is_below_gyro_drift():
+    """Dry friction is discontinuous at zero speed; the resulting creep must stay below the gyro bias walk (3 deg/h)."""
+    (_, _, _, w1), (_, _, _, w2) = (_final(hz, 300, [0.3, -0.2, 0.1], [0.0] * 4) for hz in (50.0, 200.0))
+    assert np.degrees(np.linalg.norm(w1 - w2)) * 3600 < 3.0
+
+
+def test_wheel_friction_matches_the_configuration():
+    """Coast-down measures Coulomb + viscous drag: Basilisk drops the Coulomb term unless told not to (erratum E1)."""
+    w = _world(_scenario(initial={"wheel_speed_rpm": [1000.0] * 4}))
+    cfg = load_yaml("configs/spacecraft/6u_baseline.yaml")["adcs"]["rw"]
+    w.init()
+    w.step_to(W.NS)
+    a = w.wheel_speeds()
+    w.step_to(11 * W.NS)
+    b = w.wheel_speeds()
+    drag = -w.rws.ReactionWheelData[0].Js * (b - a) / 10.0
+    expect = float(cfg["coulomb_nm"]) + cfg["viscous_nms_per_rad_s"] * 0.5 * (a + b)
+    assert np.allclose(drag, expect, rtol=0.02)
 
 
 def test_tumble_free_angular_momentum_bounded():

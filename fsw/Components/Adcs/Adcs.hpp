@@ -55,6 +55,7 @@ class Adcs final : public AdcsComponentBase {
     bool attFine() const { return m_attValid && !m_virtual && m_unc < 0.6; }
     void learnDipole(Fsw::V3 w, Fsw::V3 H, bool ok);
     void allocateWheels(Fsw::V3 tau);
+    void compensateFriction();
 
     void readSensors(double t);
     void estimate();
@@ -128,7 +129,9 @@ class Adcs final : public AdcsComponentBase {
     I8 m_sunlit = 0;
     U32 m_cssCnt[6] = {0, 0, 0, 0, 0, 0};
     U8 m_cssBad = 0;
-    double m_loss[4] = {0, 0, 0, 0}, m_turn[4] = {0, 0, 0, 0};
+    double m_loss[4] = {0, 0, 0, 0}, m_allow[4] = {0, 0, 0, 0}, m_turn[4] = {0, 0, 0, 0}, m_uPrev[4] = {0, 0, 0, 0};
+    double m_fLoss[4][3] = {{0}}, m_fAllow[4][3] = {{0}};
+    U32 m_fricN = 0;
     U32 m_winN = 0;
     U8 m_dragCnt[4] = {0, 0, 0, 0};
     U8 m_wheelStalled = 0, m_wheelDrag = 0;

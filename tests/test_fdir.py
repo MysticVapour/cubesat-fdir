@@ -16,8 +16,8 @@ pytestmark = [pytest.mark.fsw, pytest.mark.slow]
 T0 = 2400.0          # fault onset; the first pass (about 1340-1800 s) commissions the vehicle
 
 
-def fly(tmp_path, faults, hours, fdir=True, cmds=()):
-    sc = Scenario.model_validate(dict(load_yaml("scenarios/nominal_1day.yaml"), name="t", seed=11, fdir=fdir,
+def fly(tmp_path, faults, hours, fdir=True, cmds=(), model_error=0.0):
+    sc = Scenario.model_validate(dict(load_yaml("scenarios/nominal_1day.yaml"), name="t", seed=11, fdir=fdir, model_error=model_error,
                                       duration_s=hours * 3600, ground_commands=list(cmds),
                                       faults=[dict(f, id=f"f{i}") for i, f in enumerate(faults)]))
     sim = Simulation(sc, tmp_path, comms=GroundSegment(sc, SeedTree(sc.seed)), faults=FaultInjector(sc))
@@ -75,6 +75,19 @@ def test_reboot_resumes_operations(tmp_path):
 def test_memory_upset_is_scrubbed(tmp_path):
     _, ev = fly(tmp_path, [{"type": "seu", "onset_s": T0, "params": {"region": 0, "byte": 3, "bit": 5}}], 0.7)
     assert declared(ev) == ["MEMORY"]
+
+
+def test_seized_wheel_is_found_and_dropped(tmp_path):
+    df, ev = fly(tmp_path, [{"type": "rw_stuck", "target": "rw3", "onset_s": T0}], 1.0)
+    assert declared(ev) == ["REACTION_WHEEL"] and "WheelExcluded" in set(ev.short)
+    a = df[df.t > T0]
+    assert a["mode"].isin(["NOMINAL", "DOWNLINK"]).all() and a.nadir_err_deg.max() < 3.0
+
+
+def test_no_declarations_on_an_imperfect_but_healthy_vehicle(tmp_path):
+    df, ev = fly(tmp_path, [], 1.5, model_error=1.0)
+    assert declared(ev) == []
+    assert df[[f"rw{i}_rpm" for i in range(4)]].abs().max().max() < 2000      # hidden wheel mode stays bounded
 
 
 @pytest.mark.skipif(shutil.which("g++") is None, reason="no C++ compiler")

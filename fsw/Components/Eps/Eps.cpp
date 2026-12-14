@@ -16,6 +16,8 @@ constexpr F32 I_FS = 8.0f;
 const F32 SOC_T[12] = {0.0f, 0.05f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f};
 const F32 OCV_T[12] = {6.00f, 6.60f, 6.90f, 7.10f, 7.24f, 7.34f, 7.44f, 7.58f, 7.76f, 7.94f, 8.14f, 8.36f};
 constexpr F32 R_PACK = 0.0175f + 0.010f;   // nominal pack R0 + R1 at 25 C
+constexpr F32 R_ARR = 3500.0f;             // K, resistance rise in the cold (cell characterisation)
+constexpr F32 SOCV_TAU = 120.0f;           // s
 F32 socFromOcv(F32 v) {
     if (v <= OCV_T[0]) return 0.0f;
     for (int i = 1; i < 12; i++) {
@@ -123,6 +125,12 @@ void Eps::run_handler(FwIndexType, U32) {
     m_h.set_valid(epsOk);
     m_h.set_volts(v);
     m_h.set_soc(m_soc);
+    if (epsOk) {
+        const F32 r = R_PACK * std::exp(R_ARR * (1.0f / (tb + 273.15f) - 1.0f / 298.15f));
+        const F32 sv = socFromOcv(v - i * r);
+        m_socVolt = m_socVolt < 0.0f ? sv : m_socVolt + (sv - m_socVolt) / SOCV_TAU;
+        m_h.set_socVolt(m_socVolt);
+    }
     m_h.set_battTemp(tb);
     m_h.set_switchCmd(bits);
     if (epsOk) {   // never publish values that were not measured

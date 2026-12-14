@@ -24,17 +24,17 @@ constexpr double RATE_MAX_FDI = 1.0;    // deg/s: above this the momentum balanc
 constexpr double ST_GATE_DEG = 0.5;
 constexpr double ST_RESET_DEG = 0.2;    // larger innovations reset the attitude, never the bias
 constexpr U32 ST_ARB = 25;              // rejected fixes (5 s) before arbitration
-constexpr double MAG_TOL_T = 2.5e-6;    // model + bias + attitude error is < 1 uT when healthy
-constexpr double MAG_OK_T = 1.5e-6;
+constexpr double MAG_TOL_T = 3.5e-6;    // healthy: < 1 uT nominally, ~2.5 uT with poor calibration
+constexpr double MAG_OK_T = 2.5e-6;
 constexpr double AID_AFTER_S = 900.0;   // magnetometer attitude aiding after this star tracker gap
 constexpr double AID_UNC_DEG = 2.0;     // attitude uncertainty credited to magnetometer aiding
 constexpr double OBS_ALONE_S = 600.0;   // substitute rate with no attitude sensor: trusted this long
-// Wheel drag, characterised on fault-free development runs: ~8e-8 N m s/rad at the speeds flown.
-constexpr U32 DRAG_WIN = 200;           // ticks
-constexpr double DRAG_MAX = 5.0e-7;     // N m s/rad, ~6x nominal: report
-constexpr double DRAG_SEIZED = 5.0e-6;  // ~60x nominal: stop using the wheel
-constexpr double DRAG_IMPULSE = 1.5e-5; // N m s, 4x the tachometer quantisation of one window
-constexpr double FRIC_BREAK = 5.0e-5;   // N m, nominal breakaway torque
+// Wheel friction: momentum put in by the motor minus momentum gained. Compared with the nominal bearing.
+constexpr double FRIC_RATIO = 4.0;      // times nominal friction: faulty. Bearing-to-bearing spread is below 3x.
+constexpr U32 DRAG_WIN = 200;           // ticks, slow test; two windows in a row
+constexpr double TACH_IMPULSE = 1.0e-5; // N m s, about 4x one tachometer count
+constexpr double GAIN_TOL = 0.15;       // motor torque known to this fraction
+constexpr double W_TURNING = 1.5;       // rad/s mean speed below which the slow test says nothing (stiction)
 constexpr U32 DIP_WIN = 600;            // ticks per residual-dipole estimate
 constexpr double DIP_GAIN = 0.1, DIP_MAX = 0.05;
 
@@ -177,31 +177,49 @@ void Adcs::fdiStep(double t) {
     }
     if (gyroOk && m_jumpWait == 0) m_wObs = m_wObs + 0.1 * (wMeas - m_wObs);
 
-    // ---- wheel drag coefficient: momentum lost (torque in minus speed gained) per radian turned, 20 s windows
+    // ---- wheel friction
     if (havePrev) {
         for (int i = 0; i < 4; i++) {
-            m_loss[i] += m_u[i] * DT - RW_JS * (m_wheel[i] - wPrev[i]);
+            const U8 bit = static_cast<U8>(1U << i);
+            const double lost = m_u[i] * DT - RW_JS * (m_wheel[i] - wPrev[i]);
+            const double nominal = (RW_FC + RW_FV * std::fabs(wPrev[i])) * DT;
+            // torque uncertainty: gain, plus one tick of timing uncertainty whenever the command changes
+            const double tol = (GAIN_TOL * std::fabs(m_u[i]) + std::fabs(m_u[i] - m_uPrev[i])) * DT;
+            m_uPrev[i] = m_u[i];
+            // fast test, 0.3 s: the bearing stops a turning wheel far harder than nominal friction could
+            const int k = static_cast<int>(m_tick % 3);
+            m_fLoss[i][k] = lost;
+            m_fAllow[i][k] = FRIC_RATIO * nominal + tol;
+            const double l3 = m_fLoss[i][0] + m_fLoss[i][1] + m_fLoss[i][2];
+            const double a3 = m_fAllow[i][0] + m_fAllow[i][1] + m_fAllow[i][2] + TACH_IMPULSE;
+            const double wOld = m_wheel[i] + l3 / RW_JS;
+            const bool watch = !((m_wheelFail | m_wheelExcl) & bit);
+            if (!watch) {
+                m_fLoss[i][0] = m_fLoss[i][1] = m_fLoss[i][2] = 0;
+            } else if (m_fricN >= 3 && std::fabs(l3) > a3 && l3 * wOld > 0) {
+                m_wheelDrag |= bit;
+            }
+            // slow test, 20 s windows
+            m_loss[i] += lost;
+            m_allow[i] += FRIC_RATIO * nominal + tol;
             m_turn[i] += m_wheel[i] * DT;
         }
+        if (m_fricN < 3) m_fricN++;
         m_winN++;
     }
     if (m_winN >= DRAG_WIN) {
-        const double T = DRAG_WIN * DT;
         for (int i = 0; i < 4; i++) {
             const U8 bit = static_cast<U8>(1U << i);
-            const double turned = std::fabs(m_turn[i]), loss = turned > 0 ? m_loss[i] * (m_turn[i] > 0 ? 1 : -1) : 0;
-            // near standstill a healthy bearing may hold up to its breakaway torque: demand clear excess there
-            const double stiction = turned < 15.0 * 2 * PI / 60.0 * T ? FRIC_BREAK * T : 0.0;
-            const bool bad = !((m_wheelFail | m_wheelExcl) & bit) && loss - DRAG_MAX * turned - stiction > DRAG_IMPULSE;
+            const bool turning = std::fabs(m_turn[i]) > W_TURNING * DRAG_WIN * DT;
+            const double loss = m_loss[i] * (m_turn[i] > 0 ? 1 : -1);
+            const bool bad = turning && !((m_wheelFail | m_wheelExcl) & bit) && loss > m_allow[i] + TACH_IMPULSE;
             m_dragCnt[i] = bad ? static_cast<U8>(m_dragCnt[i] < 250 ? m_dragCnt[i] + 1 : 250) : 0;
-            if (m_dragCnt[i] >= 2) {
-                m_wheelDrag |= bit;
-                if (loss > DRAG_SEIZED * turned) m_wheelStalled |= bit;
-            }
-            m_loss[i] = m_turn[i] = 0;
+            if (m_dragCnt[i] >= 2) m_wheelDrag |= bit;
+            m_loss[i] = m_allow[i] = m_turn[i] = 0;
         }
         m_winN = 0;
     }
+    m_wheelStalled = m_wheelDrag;   // friction this far off cannot be compensated: the wheel should not be used
 
     // ---- field model and magnetometer check, once per second with the clean (MTQ-off) sample
     if (!m_magNew) return;

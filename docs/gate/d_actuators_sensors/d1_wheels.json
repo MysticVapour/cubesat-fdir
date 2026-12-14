@@ -1,45 +1,41 @@
 {
  "d_wheels_nodump": {
-  "t_nominal_s": 1332.0,
-  "t_first_saturation_s": 15729.0,
-  "max_rpm": 6001.225561509876,
-  "max_h_mNms": 30.785753164173332,
-  "h_mNms_p95_after_nominal": 29.43243826928465,
-  "dH_dt_Nms_per_s": 1.970829073387966e-06,
+  "t_nominal_s": 1341.0,
+  "t_first_saturation_s": 15655.0,
+  "max_rpm": 6001.736438310502,
+  "max_h_mNms": 32.18768678503512,
+  "h_mNms_p95_after_nominal": 30.29322660833059,
+  "dH_dt_Nms_per_s": 1.9747623654398336e-06,
   "limit_trips": [
    [
-    15677.0,
-    "Limit 5 (chan 0x268513293) violated: 5801.0 not in [-1.0, 5800.0]"
+    15634.0,
+    "Limit 5 (chan 0x268513293) violated: 5802.0 not in [-1.0, 5800.0]"
    ],
    [
-    15718.0,
-    "Limit 5 (chan 0x268513293) violated: 5823.0 not in [-1.0, 5800.0]"
-   ],
-   [
-    15976.0,
+    15652.0,
     "Limit 5 (chan 0x268513293) violated: 5883.0 not in [-1.0, 5800.0]"
    ]
   ],
   "safe_entries_t": [
    9.0,
-   15677.0
+   15634.0
   ],
-  "max_nadir_err_deg_after_sat": 179.61698293999638,
-  "dumping_fraction": 0.9179444444444445
+  "max_nadir_err_deg_after_sat": 179.76356403158084,
+  "dumping_fraction": 0.9173888888888889
  },
  "d_wheels_dump": {
-  "t_nominal_s": 1332.0,
+  "t_nominal_s": 1341.0,
   "t_first_saturation_s": null,
-  "max_rpm": 907.4243402068155,
-  "max_h_mNms": 3.080588742840753,
-  "h_mNms_p95_after_nominal": 2.716444210089729,
-  "dH_dt_Nms_per_s": -2.250817239548731e-08,
+  "max_rpm": 981.0429965058055,
+  "max_h_mNms": 3.287896359646765,
+  "h_mNms_p95_after_nominal": 2.754439790958767,
+  "dH_dt_Nms_per_s": -2.366851760973085e-08,
   "limit_trips": [],
   "safe_entries_t": [
    9.0
   ],
   "max_nadir_err_deg_after_sat": null,
-  "dumping_fraction": 0.9179444444444445
+  "dumping_fraction": 0.9173888888888889
  },
  "predicted_time_to_saturate_s": 17320.508075688773,
  "predicted_dH_dt_Nms_per_s": 2e-06

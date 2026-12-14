@@ -17,6 +17,7 @@ CASES = {
     "st_blind": [{"type": "st_blind", "onset_s": 4000, "duration_s": 3000}],
     "gyro_dropout": [{"type": "gyro_dropout", "onset_s": 4000, "duration_s": 1800}],
     "gyro_dead": [{"type": "gyro_dropout", "onset_s": 4000}],
+    "gyro_late": [{"type": "gyro_dropout", "onset_s": 12000, "duration_s": 5400}],
     "gyro_stuck": [{"type": "gyro_stuck", "onset_s": 4000, "duration_s": 1800}],
     "gyro_jump_small": [{"type": "gyro_bias_jump", "onset_s": 4000, "severity": 300.0, "params": {"axis": [0.6, 0, 0.8]}}],
     "gyro_jump_big": [{"type": "gyro_bias_jump", "onset_s": 4000, "severity": 3000.0, "params": {"axis": [0, 1, 0]}}],
@@ -32,6 +33,12 @@ CASES = {
     "solar_half": [{"type": "solar_degrade", "target": "all", "onset_s": 4000, "severity": 0.5}],
     "wing": [{"type": "solar_deploy_fail", "target": "wing1", "onset_s": 4000}],
     "obc_reset": [{"type": "obc_reset", "onset_s": 4000}],
+    "rw_friction_low": [{"type": "rw_friction", "target": "rw1", "onset_s": 4000, "severity": 8.0}],
+    "rw_two": [{"type": "rw_friction", "target": "rw1", "onset_s": 4000, "severity": 30.0},
+               {"type": "rw_failed", "target": "rw3", "onset_s": 5500}],
+    "cap_wing": [{"type": "solar_deploy_fail", "target": "wing1", "onset_s": 4000},
+                 {"type": "battery_capacity_loss", "onset_s": 12000, "severity": 0.45}],
+    "cap_only": [{"type": "battery_capacity_loss", "onset_s": 4000, "severity": 0.45}],
     "seu_gain": [{"type": "seu", "onset_s": 4000, "params": {"region": 0, "byte": 3, "bit": 5}}],
     "seu_limit": [{"type": "seu", "onset_s": 4000, "params": {"region": 2, "byte": 11, "bit": 4}}],
     "gyro_and_st": [{"type": "gyro_dropout", "onset_s": 4000, "duration_s": 1800},
@@ -63,8 +70,8 @@ def run(a):
     ops = a["egse.modeMgr.Mode"].isin(["NOMINAL", "DOWNLINK"])
     out = [f"## {name} seed {seed} err {level:g} coulomb {fric}: ops {ops.mean():.0%}  nadir err in ops p50/p99/max "
            f"{np.percentile(a.nadir_err_deg[ops], [50, 99, 100]).round(2) if ops.any() else '-'}  "
-           f"rate max {a.rate_deg_s.max():.2f}  resets {len(s['resets'])}  cpu_max {s['cpu_tick_max_us']:.0f}us"]
-    for _, e in keep[keep.t > 1400].head(14).iterrows():
+           f"rate max {a.rate_deg_s.max():.2f}  rpm max {a[[f'rw{i}_rpm' for i in range(4)]].abs().max().max():.0f}  resets {len(s['resets'])}  cpu_max {s['cpu_tick_max_us']:.0f}us"]
+    for _, e in keep[(keep.t > 1400) | keep.name.str.contains('fdir')].head(14).iterrows():
         if "reason 4" in e.text or "reason 5" in e.text:
             continue
         out.append(f"   {e.t:8.1f} {e['name'].split('.')[-1]:20s} {e.text}")
@@ -78,7 +85,7 @@ if __name__ == "__main__":
     ap.add_argument("--only", default=".")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--seeds", type=int, nargs="+", default=[77])
-    ap.add_argument("--coulomb", action="store_true", help="dry wheel friction as documented (off in campaigns so far)")
+    ap.add_argument("--no-coulomb", dest="coulomb", action="store_false", help="wheels without dry friction, as flown before erratum E1")
     ap.add_argument("--model-error", type=float, default=0.0)
     a = ap.parse_args()
     todo = [(n, a.hours, not a.off, s, a.model_error, a.coulomb) for s in a.seeds for n in CASES if re.search(a.only, n)]

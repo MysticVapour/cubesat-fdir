@@ -116,6 +116,7 @@ module Sim {
     valid: bool
     volts: F32
     soc: F32
+    socVolt: F32      @< charge judged from voltage alone: coarse, but immune to a wrong assumed capacity
     battTemp: F32
     panelW: F32x3
     switchCmd: U16

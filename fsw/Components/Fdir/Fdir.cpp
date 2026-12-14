@@ -7,6 +7,7 @@ namespace {
 constexpr const char* NVM = "fdir_state.bin";
 constexpr U32 MAGIC = 0x46444952;                 // "FDIR"
 constexpr F32 SOC_EXCURSION = 0.36f, SOC_RESUME = 0.70f, SOC_RESUME_OTHER = 0.45f, SOC_MIN_HOT = 0.40f;
+constexpr F32 SOCV_MARGIN = 0.06f;                // voltage-based charge is trusted to this much
 constexpr F32 COLD_EXCURSION_C = -2.5f, COLD_RESUME_C = 12.0f, COLD_RESUME_OTHER = 3.0f, HOT_LEAVE_C = 41.0f;
 constexpr U32 HOLD_TRIP_S = 300, HOLD_TRIP_MAX_S = 4800, HOLD_BOOT_S = 60, HOLD_EXCURSION_S = 10;
 constexpr U8 RESUME_BUDGET = 12;                  // per 12 h window
@@ -214,14 +215,16 @@ void Fdir::run_handler(FwIndexType, U32) {
     }
 
     // ---------------------------------------------------------------- protective excursions
-    m_socCnt = (e.get_valid() && e.get_soc() < SOC_EXCURSION) ? static_cast<U16>(m_socCnt + 1) : 0;
+    // coulomb counting reads high after a capacity loss, so the voltage-based estimate can overrule it downwards
+    const F32 soc = e.get_soc() < e.get_socVolt() + SOCV_MARGIN ? e.get_soc() : e.get_socVolt() + SOCV_MARGIN;
+    m_socCnt = (e.get_valid() && soc < SOC_EXCURSION) ? static_cast<U16>(m_socCnt + 1) : 0;
     m_coldCnt = (e.get_valid() && e.get_battTemp() < COLD_EXCURSION_C) ? static_cast<U16>(m_coldCnt + 1) : 0;
     if (ops && m_r.opsWanted && (m_socCnt >= 10 || m_coldCnt >= 10)) {
         const bool power = m_socCnt >= 10;
         m_excursion = power ? Sim::FdirFault::SOLAR_ARRAY : Sim::FdirFault::HEATER;
         if (this->modeCtl_out(0, Sim::Mode::SAFE, mode, tMode, reason)) {
             this->log_ACTIVITY_HI_Excursion(power ? Sim::FdirFault::SOLAR_ARRAY : Sim::FdirFault::HEATER,
-                                            power ? e.get_soc() : e.get_battTemp());
+                                            power ? soc : e.get_battTemp());
             m_resumeHold = HOLD_EXCURSION_S;
             m_safeSince = 0;
             m_prevMode = mode.e;
@@ -241,7 +244,7 @@ void Fdir::run_handler(FwIndexType, U32) {
         const F32 tb = e.get_battTemp();
         const bool hot = tb > HOT_LEAVE_C;                   // Sun-pointing overheats the battery: nadir is cooler
         const U32 ignore = hot ? (1U << 2) : 0U;             // ... so a hot-battery violation must not hold us here
-        const bool energy = e.get_soc() > (hot ? SOC_MIN_HOT : (m_excursion == Sim::FdirFault::SOLAR_ARRAY ? SOC_RESUME : SOC_RESUME_OTHER));
+        const bool energy = soc > (hot ? SOC_MIN_HOT : (m_excursion == Sim::FdirFault::SOLAR_ARRAY ? SOC_RESUME : SOC_RESUME_OTHER));
         const bool warm = tb > (m_excursion == Sim::FdirFault::HEATER ? COLD_RESUME_C : COLD_RESUME_OTHER);
         const bool ok = e.get_valid() && energy && warm && (viol & ~inhibit & ~ignore) == 0 && a.get_attValid() &&
                         a.get_orbitValid() && a.get_rateDeg() < 0.5f && (!a.get_gyroBad() || a.get_virtualGyro());

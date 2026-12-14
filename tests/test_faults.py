@@ -49,7 +49,8 @@ def test_rw_stuck_stops_wheel(tmp_path):
     _, df = s.run()
     assert abs(df.rw0_rpm.iloc[0]) > 900
     assert abs(df.rw0_rpm.iloc[-1]) < 15.0          # parks near zero (Basilisk friction model)
-    assert abs(df.rw1_rpm.iloc[-1]) > 300            # other (unpowered) wheels only spin down slowly
+    k = int((df.t - 8.0).abs().argmin())
+    assert abs(df.rw0_rpm.iloc[k]) < 15.0 and abs(df.rw1_rpm.iloc[k]) > 600    # others only coast down
 
 
 def test_star_tracker_blind_and_recovery(tmp_path):

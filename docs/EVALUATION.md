@@ -86,7 +86,18 @@ The `rw_friction` fault multiplied a Coulomb term of zero, so it was also far mi
 
 **Causes.** The FDIR drag threshold (5e-7 N m s/rad) was set from runs without dry friction. The baseline controller has no friction compensation, so pointing
 jumps when a wheel crosses zero speed.
-**Status:** default behaviour unchanged, so stored results stay reproducible. The A3 study has not been flown. Correcting the vehicle means re-running the baseline.
+**Status:** fixed 2026-12-13, approved by the project owner. Results flown before the fix are superseded; commit f073f4f reproduces them.
+
+### A4 (2026-12-13): rules for the re-run after erratum E1, fixed before any of it was flown
+1. **Both arms change in the same way.** Wheels now have the documented friction. The shared pointing controller gets two standard additions: feed-forward of the
+   *nominal* bearing friction, and damping of the wheel mode that puts no torque on the body (needed because feed-forward spins that mode up when the true friction is below nominal).
+   The baseline's fault handling (limits, safe mode, operator) is untouched.
+2. **FDIR version 2** adds: a wheel friction test relative to the nominal bearing (fast test for abrupt stops, slow test for drag above 4x nominal), a voltage cross-check of the
+   charge estimate (the gap found in s5017_multi0), and a magnetometer tolerance of 3.5 uT instead of 2.5.
+3. **Development:** base seed 1000, first 15 seeds, both arms, model error level 1. Anything may be changed on this evidence.
+4. **Headline:** base seed 9000, 210 runs, both arms, **model error level 1**, flown once after the code is committed. This replaces the Phase 2 result. All rules of A2 apply.
+5. **Model-error study:** first 15 seeds of the same set at levels 0 and 3, both arms; level 1 comes from item 4. This replaces A3 items 3 and 6. The pass criteria of A3 item 5 apply.
+6. **Stated in advance:** many losses in the old campaign came from one fault type (`st_frozen`), so survival is also reported without it.
 
 ### Review notes on the first baseline campaign (2026-12-04)
 These issues came up while checking `docs/BASELINE_RESULTS.md`. They affect how the numbers should be read. **Resolution:** issue 1 was fixed (D26) and issue 2 documented (D27); the whole campaign was then re-run, and `docs/BASELINE_RESULTS.md` now reflects the re-run. The first campaign's results remain in git history (commit f9270bb). During the re-run, one run (s1015_single0) received a spurious reset because a host-side socket timeout was scored as an on-board crash; that was fixed (D28) and the run repeated. Across the two campaigns, 206 of 210 runs have bit-identical truth (`truth_sha256`); the 4 that differ are the stale-freeze runs listed in item 1, none of which is now lost.

@@ -34,6 +34,7 @@ class Eps final : public EpsComponentBase {
     bool m_heater;
     bool m_socInit;
     F32 m_soc;
+    F32 m_socVolt = -1.0f;
     U32 m_stale;
 };
 }  // namespace Components

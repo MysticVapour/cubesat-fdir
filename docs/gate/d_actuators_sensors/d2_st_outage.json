@@ -1,11 +1,11 @@
 {
- "knowledge_err_before_deg_mean": 0.010406507174272444,
- "bias_est_err_at_outage_degh": 4.177536230233212,
- "knowledge_err_end_of_outage_deg": 2.4340796924435972,
- "predicted_linear_drift_end_deg": 2.0991746222908785,
- "envelope_end_deg": 4.572688032446155,
- "fraction_inside_envelope": 0.9938922820655192,
- "knowledge_err_after_reacq_deg_mean": 2.0978989305573585,
+ "knowledge_err_before_deg_mean": 0.010657404506608462,
+ "bias_est_err_at_outage_degh": 4.481082883107088,
+ "knowledge_err_end_of_outage_deg": 2.4972896565284826,
+ "predicted_linear_drift_end_deg": 2.251198846060152,
+ "envelope_end_deg": 4.724712256215429,
+ "fraction_inside_envelope": 0.997223764575236,
+ "knowledge_err_after_reacq_deg_mean": 2.1561613137097697,
  "att_uncert_reported_end_deg": 1.0030555725097656,
- "true_pointing_err_end_deg": 2.4308110945488868
+ "true_pointing_err_end_deg": 2.3927362229770655
 }

@@ -322,12 +322,29 @@ void Adcs::control(double) {
     // allocation: u = -(3/4) G^T tau  (pyramid pseudo-inverse), uniform scaling on saturation
     double umax = 0;
     allocateWheels(tau);
+    compensateFriction();
     for (int i = 0; i < 4; i++) umax = std::fmax(umax, std::fabs(m_u[i]));
     if (umax > 0.95 * RW_UMAX) {
         for (int i = 0; i < 4; i++) m_u[i] *= 0.95 * RW_UMAX / umax;
     }
     if (m_mode == Sim::Mode::BOOT || m_mode == Sim::Mode::DETUMBLE) {
         for (int i = 0; i < 4; i++) m_u[i] = 0;
+    }
+}
+
+// Bearing friction feed-forward: the wheel drive is a pure torque source, so without this every zero crossing of a
+// wheel kicks the body. At rest the sign follows the commanded torque, so that the wheel breaks away.
+void Adcs::compensateFriction() {
+    // Four wheels spinning (+,-,+,-) cancel out, so body feedback cannot see that mode. If the true friction is below
+    // the nominal value, the feed-forward would spin it up to saturation; a weak damper keeps it bounded.
+    if (m_wheelFail == 0 && m_wheelExcl == 0) {
+        const double un = -RW_NULL_K * RW_JS * 0.25 * (m_wheel[0] - m_wheel[1] + m_wheel[2] - m_wheel[3]);
+        for (int i = 0; i < 4; i++) m_u[i] += (i % 2 == 0) ? un : -un;
+    }
+    for (int i = 0; i < 4; i++) {
+        if ((m_wheelFail >> i) & 1 || (m_wheelExcl >> i) & 1) continue;
+        const double s = std::tanh(m_wheel[i] / RW_FC_W + m_u[i] / RW_FC_U);
+        m_u[i] += RW_FC * s + RW_FV * m_wheel[i];
     }
 }
 
