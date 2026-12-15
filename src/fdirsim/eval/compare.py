@@ -83,6 +83,11 @@ def render(rb: Path, rf: Path, title: str) -> str:
         assert (j[0] == j[1].reindex(j[0].index)).all(), f"scenario mismatch in {k}"
     # science lost is measured against the BASELINE twin for both arms: one common reference
     tw = b[b.category == "none"].set_index("run_id").science_s
+    # ... unless the baseline twin was itself lost: it then sets no reference, and the FDIR twin is used (stated in the report)
+    tl = b[b.category == "none"].set_index("run_id").lost.astype(bool)
+    swapped = sorted(tl[tl].index)
+    if swapped:
+        tw = tw.where(~tl, f[f.category == "none"].set_index("run_id").science_s)
     for d in (b, f):
         ref = d.twin_id.map(tw)
         d["science_lost_s"] = ref - d.science_s
@@ -94,6 +99,9 @@ def render(rb: Path, rf: Path, title: str) -> str:
       f"Baseline {mb['n_scored']}/{mb['n_runs']} and FDIR {mf_['n_scored']}/{mf_['n_runs']} runs scored; run errors: "
       f"{(mb['errors'] + mf_['errors']) or 'none'}. Same scenarios in both arms. Brackets are 95 % intervals. "
       "Definitions and comparison rules: `docs/EVALUATION.md`.\n")
+    if swapped:
+        w(f"Science reference: the baseline no-fault twin was itself lost in {', '.join(swapped)}; "
+          "the FDIR twin of the same day is the reference there, for both arms.\n")
     w("## Headline (all faulted runs)\n")
     headline(m, b, f, w)
 

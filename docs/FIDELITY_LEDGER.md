@@ -81,6 +81,7 @@ Status: **Phase 0, realism-gate version (2026-11-30).** This file lists every mo
 | Time-tagged commands | Absolute-time sequences built on the ground, uplinked via FileUplink, run by CmdSequencer | F+C | | Executed against the on-board clock, so clock error becomes timing error (intended) | tested (format matches `fprime-seqgen`) |
 
 ## Known gaps (not modeled)
+- **Flight software defect, known and not fixed:** the attitude estimator has no gate on star tracker corrections, so a large correction after a long gap is learned into the gyro-bias estimate. It caused safe-mode spin on seed 9026 of the final campaign (`docs/FINAL_RESULTS.md`). Shared by baseline and FDIR.
 - Flexible structures, wheel jitter, slosh.
 - Total-dose degradation of cells and electronics; latch-up.
 - Space-weather variability (drag, magnetic storms).

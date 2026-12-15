@@ -6,26 +6,25 @@ A high-fidelity, closed-loop testbed for autonomous **FDIR** (fault detection, i
 - The flight software is real **NASA F Prime** code, run deterministically in lockstep with the simulator.
 - The ground segment sees only delayed, partial telemetry that survived the radio link.
 
-**Status: Phase 2 (autonomous FDIR) complete.** Phase 3 (model-error sensitivity, ablations, replay UI) has not started.
+**Status: final FDIR comparison done (2026-12-14).** Phase 3 in progress: the model-error study, ablations and the replay viewer are not done.
 
-> **Known defect, found 2026-12-13: these results were flown with almost no wheel friction.** The simulator silently dropped the dry
-> (Coulomb) bearing friction that the fidelity ledger documents, so wheels had about one sixth of the intended drag at 1000 rpm.
-> With the documented friction, 2 h bench runs show the FDIR falsely declaring a healthy wheel faulty within a minute of boot, and then being
-> unable to handle a real wheel failure. The numbers are what was measured, but they do **not** hold for the documented vehicle.
-> See `docs/EVALUATION.md`, erratum E1.
-
-## Result so far
-Both systems flew the same 210 simulated days (180 with faults) that were not used for design. 95 % intervals in brackets.
+## Result
+Both systems flew the same 210 simulated days (180 with faults) that were not used for design. The simulated spacecraft differs from the
+on-board model by realistic after-calibration errors. 95 % intervals in brackets.
 
 | | Baseline (limit check, then safe mode) | FDIR |
 |---|---|---|
-| Science time lost | 19.6 % [15.9, 23.3] | 3.6 % [2.6, 4.7] |
-| Missions lost | 13 of 180 | 2 of 180 |
-| Faults detected on board | 45 % | 80 % |
-| False fault declarations | n/a | 0 in 210 days |
+| Science time lost | 26.9 % [22.4, 31.7] | 4.8 % [3.6, 6.1] |
+| Missions lost | 21 of 180 | 4 of 180 (all with a dead receiver; the baseline lost these too) |
+| Faults detected on board | 47 % | 80 % |
+| Right component named, when detected | 29 % | 100 % |
+| False fault declarations | n/a | 5 in 210 days |
 
-Most of the survival gain comes from one fault type (frozen star tracker), and the on-board model matches the simulator closely, which flatters the FDIR. Details and
-limits: [docs/PHASE2_RESULTS.md](docs/PHASE2_RESULTS.md).
+The science gain is robust. The survival gain is not: it rests mostly on one fault type (frozen star tracker) and on one day where a defect in the
+attitude estimator, which both systems share, made the baseline lose control. Without both, losses are 5 against 4. Details, the defect and
+all limits: [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md).
+
+Earlier results (`docs/BASELINE_RESULTS.md`, `docs/PHASE2_RESULTS.md`) were flown without wheel dry friction and are superseded (`docs/EVALUATION.md`, erratum E1).
 
 ## Layout
 ```
@@ -67,9 +66,9 @@ docker run --rm -v $PWD:/repo -w /repo cubesat-fdir:dev python -m fdirsim.analys
 docker run --rm -v $PWD:/repo -w /repo cubesat-fdir:dev python -m fdirsim.analysis.gate_runs
 ```
 
-Held-out FDIR comparison (about 13 h on an 11-core laptop; resumes if interrupted):
+Final FDIR comparison (about 14 h on an 11-core laptop; resumes if interrupted):
 ```bash
-docker run --rm -v $PWD:/repo -w /repo cubesat-fdir:dev bash scripts/heldout.sh
+docker run --rm -v $PWD:/repo -w /repo cubesat-fdir:dev bash scripts/campaign_v2.sh heldout
 ```
 
 Fast host tests (no flight binary needed):
@@ -79,6 +78,7 @@ make test-host
 
 ## Key documents
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): design, with a glossary of space terms.
+- [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md): the final comparison and its limits.
 - [docs/PHASE2_DESIGN.md](docs/PHASE2_DESIGN.md): what the FDIR checks, what it may do, and its weaknesses.
 - [docs/EVALUATION.md](docs/EVALUATION.md): metrics and comparison rules, fixed in advance.
 - [docs/FIDELITY_LEDGER.md](docs/FIDELITY_LEDGER.md): every modeled effect, its approximations, and its gaps.
