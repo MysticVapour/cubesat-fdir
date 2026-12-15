@@ -110,6 +110,9 @@ Known weaknesses carried into the headline run:
 
 Flight binary sha256 `43207c20a36b4d79d535d94a21cba0f1a0e56d4a0ee3db097981fb6a5cc9286d`, built from commit d7c2cee.
 
+**Closed (2026-12-15).** The headline set (item 4) was flown; see `docs/FINAL_RESULTS.md`. The model-error study (item 5) was **not flown**: the project
+owner closed the project instead, because each campaign takes 14 h or more. Its pass criteria were therefore never tested.
+
 ### Review notes on the first baseline campaign (2026-12-04)
 These issues came up while checking `docs/BASELINE_RESULTS.md`. They affect how the numbers should be read. **Resolution:** issue 1 was fixed (D26) and issue 2 documented (D27); the whole campaign was then re-run, and `docs/BASELINE_RESULTS.md` now reflects the re-run. The first campaign's results remain in git history (commit f9270bb). During the re-run, one run (s1015_single0) received a spurious reset because a host-side socket timeout was scored as an on-board crash; that was fixed (D28) and the run repeated. Across the two campaigns, 206 of 210 runs have bit-identical truth (`truth_sha256`); the 4 that differ are the stale-freeze runs listed in item 1, none of which is now lost.
 

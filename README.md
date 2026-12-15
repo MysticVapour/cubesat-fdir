@@ -6,7 +6,7 @@ A high-fidelity, closed-loop testbed for autonomous **FDIR** (fault detection, i
 - The flight software is real **NASA F Prime** code, run deterministically in lockstep with the simulator.
 - The ground segment sees only delayed, partial telemetry that survived the radio link.
 
-**Status: final FDIR comparison done (2026-12-14).** Phase 3 in progress: the model-error study, ablations and the replay viewer are not done.
+**Status: complete (2026-12-15).** The final comparison is done and reported as flown. What was planned but not done is listed under [Not done](#not-done).
 
 ## Result
 Both systems flew the same 210 simulated days (180 with faults) that were not used for design. The simulated spacecraft differs from the
@@ -25,6 +25,15 @@ attitude estimator, which both systems share, made the baseline lose control. Wi
 all limits: [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md).
 
 Earlier results (`docs/BASELINE_RESULTS.md`, `docs/PHASE2_RESULTS.md`) were flown without wheel dry friction and are superseded (`docs/EVALUATION.md`, erratum E1).
+
+## Not done
+These were planned and dropped when the project was closed. Each campaign takes 14 h or more on one laptop, so nothing was re-flown after the final result.
+- **Fixing the estimator defect.** The star tracker update in `Adcs.cpp` accepts any fix without checking it against the current estimate, so one bad fix can
+  wreck the gyro bias estimate. It decided seed 9026. Found after the final run, disclosed in [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md), not fixed.
+- **The model-error study** at levels 0 and 3 (`docs/EVALUATION.md`, A4 item 5). The headline is flown at level 1 only, so how the FDIR degrades with a
+  worse-calibrated vehicle is not measured.
+- **Ablations** (which FDIR check buys how much), a systematic failure analysis beyond the runs discussed in the results, and a replay viewer.
+- **Response to "the ground cannot hear me".** The FDIR has none, which lost one development run (`s1010_multi1`).
 
 ## Layout
 ```

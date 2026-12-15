@@ -77,6 +77,7 @@ What the development campaign showed beyond the averages:
 ## Known weaknesses
 - **The on-board model is too good.** Inertia (to three digits), wheel inertia and geometry, and array power match the
   simulator's values. A real vehicle knows them to a few percent. This flatters the momentum-balance checks and the substitute rate. Phase 3 must vary it.
+  *(Later: version 2 was judged against a vehicle with after-calibration errors, model error level 1. Larger errors were not tested.)*
 - **The charge estimate assumes a healthy battery.** After a capacity loss it reads high, so the protective safe mode starts too late. This
   lost one held-out mission (s5017_multi0). Adding bus voltage to the trigger is the obvious fix.
 - **Thresholds were set against the same fault models used for evaluation.** New seeds test new timings and severities, not
